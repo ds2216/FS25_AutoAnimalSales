@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no" ?>
 <modDesc descVersion="106">
     <author>detsc</author>
-    <version>0.3.0.0</version>
+    <version>0.4.0.0</version>
 
     <title>
         <en>Auto Animal Sales</en>
@@ -9,24 +9,24 @@
     </title>
 
     <description>
-        <en><![CDATA[Automatically sells animals after births when the total number of animals of one type exceeds a configurable share of the capacity of all your husbandries.
+        <en><![CDATA[Automatically sells animals after births when the number of animals in a husbandry reaches a configurable share of its capacity.
 
-Settings per animal type on an own page in the in-game menu (ESC), next to the animals page:
+Settings per husbandry on an own page in the in-game menu (ESC), next to the animals page:
 - on/off
-- sell from (percent of total capacity), default 95 %
-- reduce to (percent of total capacity), default 85 %
+- sell from (percent of capacity), default 95 %
+- reduce to (percent of capacity), default 85 %
 - which animals: oldest, youngest or half/half
 
-Offspring that would be lost because a husbandry is full are sold as well.]]></en>
-        <de><![CDATA[Verkauft nach Geburten automatisch Tiere, wenn die Anzahl einer Tierart einen einstellbaren Anteil der Kapazität aller deiner Ställe erreicht.
+Offspring that would be lost because the husbandry is full are sold as well.]]></en>
+        <de><![CDATA[Verkauft nach Geburten automatisch Tiere, wenn der Bestand eines Stalls einen einstellbaren Anteil seiner Kapazität erreicht.
 
-Einstellungen je Tierart auf einer eigenen Seite im Spielmenü (ESC), direkt neben der Tier-Seite:
+Einstellungen je Stall auf einer eigenen Seite im Spielmenü (ESC), direkt neben der Tier-Seite:
 - an/aus
-- verkaufen ab (Prozent der Gesamtkapazität), Standard 95 %
-- reduzieren auf (Prozent der Gesamtkapazität), Standard 85 %
+- verkaufen ab (Prozent der Stallkapazität), Standard 95 %
+- reduzieren auf (Prozent der Stallkapazität), Standard 85 %
 - welche Tiere: älteste, jüngste oder halb/halb
 
-Jungtiere, die wegen eines vollen Stalls verfallen würden, werden ebenfalls verkauft.]]></de>
+Jungtiere, die wegen des vollen Stalls verfallen würden, werden ebenfalls verkauft.]]></de>
     </description>
 
     <iconFilename>icon_autoAnimalSales.dds</iconFilename>

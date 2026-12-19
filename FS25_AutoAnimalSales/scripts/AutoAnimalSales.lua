@@ -1,13 +1,19 @@
 --
 -- AutoAnimalSales
 --
--- Sells animals automatically after births, once the number of animals of one
--- animal type reaches a configurable share of the capacity of all husbandries
--- of that type owned by the farm. Offspring that would be lost because a
--- husbandry is full are sold as well.
+-- Sells animals automatically after births, once the number of animals in a
+-- husbandry reaches a configurable share of its capacity. Settings are per
+-- husbandry. Offspring that would be lost because the husbandry is full are
+-- sold as well.
 --
 -- All game-state changes happen on the server. Clients only show
--- notifications and edit settings (admin only in multiplayer).
+-- notifications and edit settings (farm members of the owning farm or admins).
+--
+-- Settings storage:
+--   placeable.aasSetting  live setting on every machine
+--   savegame xml          server only, keyed by the placeable's uniqueId
+--   network               initial sync via the husbandry's read/write stream,
+--                         changes via AutoAnimalSalesSettingsEvent
 --
 
 AutoAnimalSales = {}
@@ -15,6 +21,7 @@ AutoAnimalSales.MOD_NAME = g_currentModName
 AutoAnimalSales.MOD_DIR = g_currentModDirectory
 AutoAnimalSales.SAVE_FILENAME = "autoAnimalSales.xml"
 AutoAnimalSales.XML_ROOT = "autoAnimalSales"
+AutoAnimalSales.SAVE_VERSION = 2
 AutoAnimalSales.DEBUG = true
 
 AutoAnimalSales.MODE_OLDEST = 1
@@ -27,16 +34,16 @@ AutoAnimalSales.DEFAULT_THRESHOLD = 95
 AutoAnimalSales.DEFAULT_TARGET = 85
 AutoAnimalSales.DEFAULT_MODE = AutoAnimalSales.MODE_OLDEST
 
--- how long to wait after a period change before checking, so that all
--- husbandries have processed their births and pending clusters are merged
+-- how long to wait after a period change before checking, so that pending
+-- clusters (newborns) are merged
 AutoAnimalSales.CHECK_DELAY_MS = 1500
 
 source(AutoAnimalSales.MOD_DIR .. "scripts/AutoAnimalSalesSettingsEvent.lua")
 source(AutoAnimalSales.MOD_DIR .. "scripts/AutoAnimalSalesNotifyEvent.lua")
 source(AutoAnimalSales.MOD_DIR .. "scripts/AutoAnimalSalesFrame.lua")
 
-AutoAnimalSales.settings = {}        -- [typeName] = {enabled, threshold, target, mode}
-AutoAnimalSales.pendingChecks = {}   -- [key] = {farmId, typeIndex, lost = {[subTypeIndex] = n}}
+AutoAnimalSales.loadedSettings = {}  -- server: [uniqueId] = setting, until the husbandry asks for it
+AutoAnimalSales.pendingChecks = {}   -- [placeable] = {lost = {[subTypeIndex] = n}}
 AutoAnimalSales.checkTimer = nil
 AutoAnimalSales.birthContext = nil
 
@@ -65,29 +72,10 @@ function AutoAnimalSales.getText(key)
     return key
 end
 
---- List of animal types as {index, name}
-function AutoAnimalSales.getAnimalTypes()
-    local types = {}
-    local animalSystem = g_currentMission ~= nil and g_currentMission.animalSystem or nil
-    if animalSystem == nil then
-        return types
-    end
-
-    local index = 1
-    while true do
-        local animalType = animalSystem:getTypeByIndex(index)
-        if animalType == nil then
-            break
-        end
-        table.insert(types, {index = animalType.typeIndex or index, name = animalType.name, animalType = animalType})
-        index = index + 1
-    end
-
-    return types
-end
-
-function AutoAnimalSales.getAnimalTypeTitle(typeName, animalType)
-    local key = "aas_type_" .. tostring(typeName)
+function AutoAnimalSales.getAnimalTypeTitle(typeIndex)
+    local animalType = g_currentMission.animalSystem:getTypeByIndex(typeIndex)
+    local typeName = animalType ~= nil and animalType.name or tostring(typeIndex)
+    local key = "aas_type_" .. typeName
     local text = AutoAnimalSales.getText(key)
     if text ~= key then
         return text
@@ -100,12 +88,44 @@ function AutoAnimalSales.getAnimalTypeTitle(typeName, animalType)
             return animalType.title
         end
     end
-    return tostring(typeName)
+    return typeName
 end
 
-function AutoAnimalSales.getTypeNameByIndex(typeIndex)
-    local animalType = g_currentMission.animalSystem:getTypeByIndex(typeIndex)
-    return animalType ~= nil and animalType.name or nil
+function AutoAnimalSales.getHusbandryName(placeable)
+    local name = placeable.getName ~= nil and placeable:getName() or nil
+    if name == nil or name == "" then
+        name = AutoAnimalSales.getAnimalTypeTitle(placeable:getAnimalTypeIndex())
+    end
+    return name
+end
+
+function AutoAnimalSales.isHusbandry(placeable)
+    return placeable ~= nil and placeable.spec_husbandryAnimals ~= nil and not placeable.isDeleted
+end
+
+--- All husbandries with animals, optionally only those of one farm.
+function AutoAnimalSales.getHusbandries(farmId)
+    local result = {}
+    local placeableSystem = g_currentMission.placeableSystem
+    if placeableSystem == nil or placeableSystem.placeables == nil then
+        return result
+    end
+    for _, placeable in ipairs(placeableSystem.placeables) do
+        if AutoAnimalSales.isHusbandry(placeable) and (farmId == nil or placeable:getOwnerFarmId() == farmId) then
+            table.insert(result, placeable)
+        end
+    end
+    return result
+end
+
+--- Smallest number of animals at which a sale is triggered (stock >= threshold % of capacity).
+function AutoAnimalSales.getThresholdCount(capacity, threshold)
+    return math.ceil(capacity * threshold / 100)
+end
+
+--- Number of animals the stock is reduced to.
+function AutoAnimalSales.getTargetCount(capacity, target)
+    return math.floor(capacity * target / 100)
 end
 
 
@@ -130,45 +150,74 @@ function AutoAnimalSales.sanitizeSetting(setting)
     return setting
 end
 
-function AutoAnimalSales:getSetting(typeName)
-    local setting = self.settings[typeName]
-    if setting == nil then
-        setting = AutoAnimalSales.newDefaultSetting()
-        self.settings[typeName] = setting
+function AutoAnimalSales.copySetting(setting)
+    return {enabled = setting.enabled, threshold = setting.threshold, target = setting.target, mode = setting.mode}
+end
+
+function AutoAnimalSales.writeSettingToStream(streamId, setting)
+    streamWriteBool(streamId, setting.enabled)
+    streamWriteUInt8(streamId, setting.threshold)
+    streamWriteUInt8(streamId, setting.target)
+    streamWriteUInt8(streamId, setting.mode)
+end
+
+function AutoAnimalSales.readSettingFromStream(streamId)
+    return AutoAnimalSales.sanitizeSetting({
+        enabled = streamReadBool(streamId),
+        threshold = streamReadUInt8(streamId),
+        target = streamReadUInt8(streamId),
+        mode = streamReadUInt8(streamId)
+    })
+end
+
+--- Setting of a husbandry; created on first access (from savegame on the server, else defaults).
+function AutoAnimalSales:getSetting(placeable)
+    if placeable.aasSetting == nil then
+        local setting = nil
+        local uniqueId = placeable.getUniqueId ~= nil and placeable:getUniqueId() or nil
+        if uniqueId ~= nil and self.loadedSettings[uniqueId] ~= nil then
+            setting = self.loadedSettings[uniqueId]
+            self.loadedSettings[uniqueId] = nil
+        end
+        placeable.aasSetting = setting or AutoAnimalSales.newDefaultSetting()
     end
-    return setting
+    return placeable.aasSetting
 end
 
 --- Called by the GUI on the local machine.
-function AutoAnimalSales:changeSetting(typeName, key, value)
-    local setting = self:getSetting(typeName)
+function AutoAnimalSales:changeSetting(placeable, key, value)
+    local setting = AutoAnimalSales.copySetting(self:getSetting(placeable))
     setting[key] = value
     AutoAnimalSales.sanitizeSetting(setting)
 
+    -- apply locally right away, the server confirms by broadcasting
+    placeable.aasSetting = setting
+
     if g_server ~= nil then
-        -- server / singleplayer: apply and tell all clients
-        g_server:broadcastEvent(AutoAnimalSalesSettingsEvent.new(self.settings), false)
+        g_server:broadcastEvent(AutoAnimalSalesSettingsEvent.new(placeable, setting), false)
     else
-        g_client:getServerConnection():sendEvent(AutoAnimalSalesSettingsEvent.new(self.settings))
+        g_client:getServerConnection():sendEvent(AutoAnimalSalesSettingsEvent.new(placeable, setting))
     end
 end
 
 --- Called by the settings event.
-function AutoAnimalSales:applySettings(settings)
-    for typeName, setting in pairs(settings) do
-        self.settings[typeName] = AutoAnimalSales.sanitizeSetting(setting)
+function AutoAnimalSales:applySetting(placeable, setting)
+    if not AutoAnimalSales.isHusbandry(placeable) then
+        return
     end
+    placeable.aasSetting = AutoAnimalSales.sanitizeSetting(setting)
     AutoAnimalSalesFrame.refreshInstance()
 end
 
-function AutoAnimalSales:canEditSettings()
+--- Local player may edit the settings of this husbandry.
+function AutoAnimalSales:canEditSettings(placeable)
     if g_currentMission == nil then
         return false
     end
-    if g_currentMission:getIsServer() then
+    if g_currentMission:getIsServer() or g_currentMission.isMasterUser == true then
         return true
     end
-    return g_currentMission.isMasterUser == true
+    return placeable ~= nil and placeable:getOwnerFarmId() == g_currentMission:getFarmId()
 end
 
 function AutoAnimalSales:getSavegameFilePath(missionInfo)
@@ -180,6 +229,8 @@ function AutoAnimalSales:getSavegameFilePath(missionInfo)
 end
 
 function AutoAnimalSales:loadSettings()
+    self.loadedSettings = {}
+
     local path = self:getSavegameFilePath()
     if path == nil or not fileExists(path) then
         AutoAnimalSales.debug("No settings file in savegame, using defaults")
@@ -191,24 +242,28 @@ function AutoAnimalSales:loadSettings()
         return
     end
 
+    local count = 0
     local i = 0
     while true do
-        local key = string.format("%s.animalType(%d)", AutoAnimalSales.XML_ROOT, i)
-        local typeName = getXMLString(xmlFile, key .. "#name")
-        if typeName == nil then
+        local key = string.format("%s.husbandry(%d)", AutoAnimalSales.XML_ROOT, i)
+        if not hasXMLProperty(xmlFile, key) then
             break
         end
-        local setting = AutoAnimalSales.newDefaultSetting()
-        setting.enabled = Utils.getNoNil(getXMLBool(xmlFile, key .. "#enabled"), setting.enabled)
-        setting.threshold = Utils.getNoNil(getXMLInt(xmlFile, key .. "#threshold"), setting.threshold)
-        setting.target = Utils.getNoNil(getXMLInt(xmlFile, key .. "#target"), setting.target)
-        setting.mode = Utils.getNoNil(getXMLInt(xmlFile, key .. "#mode"), setting.mode)
-        self.settings[typeName] = AutoAnimalSales.sanitizeSetting(setting)
+        local uniqueId = getXMLString(xmlFile, key .. "#uniqueId")
+        if uniqueId ~= nil then
+            local setting = AutoAnimalSales.newDefaultSetting()
+            setting.enabled = Utils.getNoNil(getXMLBool(xmlFile, key .. "#enabled"), setting.enabled)
+            setting.threshold = Utils.getNoNil(getXMLInt(xmlFile, key .. "#threshold"), setting.threshold)
+            setting.target = Utils.getNoNil(getXMLInt(xmlFile, key .. "#target"), setting.target)
+            setting.mode = Utils.getNoNil(getXMLInt(xmlFile, key .. "#mode"), setting.mode)
+            self.loadedSettings[uniqueId] = AutoAnimalSales.sanitizeSetting(setting)
+            count = count + 1
+        end
         i = i + 1
     end
 
     delete(xmlFile)
-    AutoAnimalSales.debug("Loaded settings for %d animal types", i)
+    AutoAnimalSales.debug("Loaded settings for %d husbandries", count)
 end
 
 function AutoAnimalSales:saveSettings(missionInfo)
@@ -222,22 +277,22 @@ function AutoAnimalSales:saveSettings(missionInfo)
         return
     end
 
-    setXMLInt(xmlFile, AutoAnimalSales.XML_ROOT .. "#version", 1)
+    setXMLInt(xmlFile, AutoAnimalSales.XML_ROOT .. "#version", AutoAnimalSales.SAVE_VERSION)
 
-    local typeNames = {}
-    for typeName, _ in pairs(self.settings) do
-        table.insert(typeNames, typeName)
-    end
-    table.sort(typeNames)
-
-    for i, typeName in ipairs(typeNames) do
-        local setting = self.settings[typeName]
-        local key = string.format("%s.animalType(%d)", AutoAnimalSales.XML_ROOT, i - 1)
-        setXMLString(xmlFile, key .. "#name", typeName)
-        setXMLBool(xmlFile, key .. "#enabled", setting.enabled)
-        setXMLInt(xmlFile, key .. "#threshold", setting.threshold)
-        setXMLInt(xmlFile, key .. "#target", setting.target)
-        setXMLInt(xmlFile, key .. "#mode", setting.mode)
+    local i = 0
+    for _, placeable in ipairs(AutoAnimalSales.getHusbandries(nil)) do
+        local uniqueId = placeable:getUniqueId()
+        if uniqueId ~= nil then
+            local setting = self:getSetting(placeable)
+            local key = string.format("%s.husbandry(%d)", AutoAnimalSales.XML_ROOT, i)
+            setXMLString(xmlFile, key .. "#uniqueId", uniqueId)
+            setXMLString(xmlFile, key .. "#name", tostring(AutoAnimalSales.getHusbandryName(placeable))) -- for readability only
+            setXMLBool(xmlFile, key .. "#enabled", setting.enabled)
+            setXMLInt(xmlFile, key .. "#threshold", setting.threshold)
+            setXMLInt(xmlFile, key .. "#target", setting.target)
+            setXMLInt(xmlFile, key .. "#mode", setting.mode)
+            i = i + 1
+        end
     end
 
     saveXMLFile(xmlFile)
@@ -246,11 +301,11 @@ end
 
 
 ---------------------------------------------------------------------------
--- Birth detection (server)
+-- Hooks
 ---------------------------------------------------------------------------
 
---- Counts the offspring each cluster produces while a husbandry processes its period change.
 function AutoAnimalSales.installHooks()
+    -- count the offspring each cluster produces while a husbandry processes its period change
     if AnimalCluster ~= nil and AnimalCluster.updateReproduction ~= nil then
         local origUpdateReproduction = AnimalCluster.updateReproduction
         AnimalCluster.updateReproduction = function(cluster, ...)
@@ -299,7 +354,25 @@ function AutoAnimalSales.installHooks()
 
         AutoAnimalSales:onHusbandryBirths(placeable, ctx)
     end
+
+    -- initial multiplayer sync of the setting, appended to the husbandry's own stream
+    local origWriteStream = PlaceableHusbandryAnimals.onWriteStream
+    PlaceableHusbandryAnimals.onWriteStream = function(placeable, streamId, connection, ...)
+        origWriteStream(placeable, streamId, connection, ...)
+        AutoAnimalSales.writeSettingToStream(streamId, AutoAnimalSales:getSetting(placeable))
+    end
+
+    local origReadStream = PlaceableHusbandryAnimals.onReadStream
+    PlaceableHusbandryAnimals.onReadStream = function(placeable, streamId, connection, ...)
+        origReadStream(placeable, streamId, connection, ...)
+        placeable.aasSetting = AutoAnimalSales.readSettingFromStream(streamId)
+    end
 end
+
+
+---------------------------------------------------------------------------
+-- Births and selling (server)
+---------------------------------------------------------------------------
 
 function AutoAnimalSales:onHusbandryBirths(placeable, ctx)
     local numAdded = 0
@@ -321,74 +394,32 @@ function AutoAnimalSales:onHusbandryBirths(placeable, ctx)
         return
     end
 
-    local typeIndex = placeable:getAnimalTypeIndex()
-    local typeName = AutoAnimalSales.getTypeNameByIndex(typeIndex)
-    local farmId = placeable:getOwnerFarmId()
+    AutoAnimalSales.debug("Births in '%s' (farm %d): %d added, %d lost",
+        tostring(AutoAnimalSales.getHusbandryName(placeable)), placeable:getOwnerFarmId(), numAdded, numLost)
 
-    AutoAnimalSales.debug("Births in '%s' (farm %d, %s): %d added, %d lost", tostring(placeable:getName()), farmId, tostring(typeName), numAdded, numLost)
-
-    if typeName == nil or not self:getSetting(typeName).enabled then
+    if not self:getSetting(placeable).enabled then
         return
     end
 
-    self:queueCheck(farmId, typeIndex, lost)
-end
-
-function AutoAnimalSales:queueCheck(farmId, typeIndex, lost)
-    local key = string.format("%d_%d", farmId, typeIndex)
-    local entry = self.pendingChecks[key]
+    local entry = self.pendingChecks[placeable]
     if entry == nil then
-        entry = {farmId = farmId, typeIndex = typeIndex, lost = {}}
-        self.pendingChecks[key] = entry
+        entry = {lost = {}}
+        self.pendingChecks[placeable] = entry
     end
-    if lost ~= nil then
-        for subTypeIndex, n in pairs(lost) do
-            entry.lost[subTypeIndex] = (entry.lost[subTypeIndex] or 0) + n
-        end
+    for subTypeIndex, n in pairs(lost) do
+        entry.lost[subTypeIndex] = (entry.lost[subTypeIndex] or 0) + n
     end
     self.checkTimer = AutoAnimalSales.CHECK_DELAY_MS
 end
 
-
----------------------------------------------------------------------------
--- Selling (server)
----------------------------------------------------------------------------
-
-function AutoAnimalSales.getHusbandries(farmId, typeIndex)
-    local result = {}
-    local placeableSystem = g_currentMission.placeableSystem
-    if placeableSystem == nil or placeableSystem.placeables == nil then
-        return result
-    end
-    for _, placeable in ipairs(placeableSystem.placeables) do
-        if placeable.spec_husbandryAnimals ~= nil
-            and placeable:getOwnerFarmId() == farmId
-            and placeable:getAnimalTypeIndex() == typeIndex then
-            table.insert(result, placeable)
+function AutoAnimalSales:processPendingChecks()
+    local checks = self.pendingChecks
+    self.pendingChecks = {}
+    for placeable, check in pairs(checks) do
+        if AutoAnimalSales.isHusbandry(placeable) then
+            self:checkAndSell(placeable, check.lost)
         end
     end
-    return result
-end
-
---- Smallest number of animals at which a sale is triggered (stock >= threshold % of capacity).
-function AutoAnimalSales.getThresholdCount(capacity, threshold)
-    return math.ceil(capacity * threshold / 100)
-end
-
---- Number of animals the stock is reduced to.
-function AutoAnimalSales.getTargetCount(capacity, target)
-    return math.floor(capacity * target / 100)
-end
-
---- @return numAnimals, capacity, numHusbandries of one animal type of a farm
-function AutoAnimalSales.getStock(farmId, typeIndex)
-    local capacity, numAnimals = 0, 0
-    local husbandries = AutoAnimalSales.getHusbandries(farmId, typeIndex)
-    for _, h in ipairs(husbandries) do
-        capacity = capacity + h:getMaxNumOfAnimals()
-        numAnimals = numAnimals + h:getNumOfAnimals()
-    end
-    return numAnimals, capacity, #husbandries
 end
 
 function AutoAnimalSales.getNewbornSellPrice(subTypeIndex)
@@ -401,44 +432,26 @@ function AutoAnimalSales.getNewbornSellPrice(subTypeIndex)
     return cluster:getSellPrice() or 0
 end
 
-function AutoAnimalSales:processPendingChecks()
-    local checks = self.pendingChecks
-    self.pendingChecks = {}
-    for _, check in pairs(checks) do
-        self:checkAndSell(check.farmId, check.typeIndex, check.lost)
-    end
-end
-
---- Checks the stock of one animal type of one farm and sells if needed.
+--- Checks the stock of one husbandry and sells if needed.
 -- @return number of animals sold (not counting lost offspring)
-function AutoAnimalSales:checkAndSell(farmId, typeIndex, lost)
-    local typeName = AutoAnimalSales.getTypeNameByIndex(typeIndex)
-    if typeName == nil then
-        return 0
-    end
-    local setting = self:getSetting(typeName)
+function AutoAnimalSales:checkAndSell(placeable, lost)
+    local setting = self:getSetting(placeable)
     if not setting.enabled then
         return 0
     end
 
-    local husbandries = AutoAnimalSales.getHusbandries(farmId, typeIndex)
-
+    local clusterSystem = placeable.spec_husbandryAnimals.clusterSystem
     -- make sure newborns are merged into the clusters before counting
-    for _, husbandry in ipairs(husbandries) do
-        husbandry.spec_husbandryAnimals.clusterSystem:updateNow()
-    end
+    clusterSystem:updateNow()
 
-    local capacity = 0
+    local capacity = placeable:getMaxNumOfAnimals()
     local numAnimals = 0
     local entries = {}
-    for _, husbandry in ipairs(husbandries) do
-        capacity = capacity + husbandry:getMaxNumOfAnimals()
-        for _, cluster in ipairs(husbandry:getClusters()) do
-            local n = cluster:getNumAnimals()
-            if n > 0 then
-                numAnimals = numAnimals + n
-                table.insert(entries, {husbandry = husbandry, cluster = cluster, age = cluster:getAge(), remaining = n, sell = 0})
-            end
+    for _, cluster in ipairs(placeable:getClusters()) do
+        local n = cluster:getNumAnimals()
+        if n > 0 then
+            numAnimals = numAnimals + n
+            table.insert(entries, {cluster = cluster, age = cluster:getAge(), remaining = n, sell = 0})
         end
     end
 
@@ -458,13 +471,13 @@ function AutoAnimalSales:checkAndSell(farmId, typeIndex, lost)
     if capacity > 0 then
         fromPercent = math.floor(numAnimals * 100 / capacity + 0.5)
         if numAnimals >= AutoAnimalSales.getThresholdCount(capacity, setting.threshold) then
-            local targetNum = AutoAnimalSales.getTargetCount(capacity, setting.target)
-            numToSell = math.max(numAnimals - targetNum, 0)
+            numToSell = math.max(numAnimals - AutoAnimalSales.getTargetCount(capacity, setting.target), 0)
         end
     end
 
-    AutoAnimalSales.debug("Check %s farm %d: %d/%d animals (%d %%), threshold %d %%, target %d %%, sell %d, lost %d",
-        typeName, farmId, numAnimals, capacity, fromPercent, setting.threshold, setting.target, numToSell, numLost)
+    local name = AutoAnimalSales.getHusbandryName(placeable)
+    AutoAnimalSales.debug("Check '%s': %d/%d animals (%d %%), threshold %d %%, target %d %%, sell %d, lost %d",
+        tostring(name), numAnimals, capacity, fromPercent, setting.threshold, setting.target, numToSell, numLost)
 
     local sellPrice = 0
     local numSold = 0
@@ -498,49 +511,44 @@ function AutoAnimalSales:checkAndSell(farmId, typeIndex, lost)
             take(numToSell - numOldest, false)
         end
 
-        local touched = {}
         for _, entry in ipairs(entries) do
             if entry.sell > 0 then
                 sellPrice = sellPrice + entry.cluster:getSellPrice() * entry.sell
                 entry.cluster:changeNumAnimals(-entry.sell)
                 numSold = numSold + entry.sell
-                touched[entry.husbandry] = true
             end
         end
-        for husbandry, _ in pairs(touched) do
-            husbandry.spec_husbandryAnimals.clusterSystem:updateNow()
-        end
+        clusterSystem:updateNow()
     end
 
     local toPercent = capacity > 0 and math.floor((numAnimals - numSold) * 100 / capacity + 0.5) or 0
     local totalPrice = sellPrice + lostPrice
+    local farmId = placeable:getOwnerFarmId()
 
     if totalPrice > 0 then
         g_currentMission:addMoney(totalPrice, farmId, MoneyType.SOLD_ANIMALS, true)
     end
 
     if numSold > 0 or numLost > 0 then
-        AutoAnimalSales.log("%s farm %d: sold %d animals for %.0f, %d lost offspring for %.0f",
-            typeName, farmId, numSold, sellPrice, numLost, lostPrice)
-        AutoAnimalSalesNotifyEvent.sendToFarm(farmId, typeIndex, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
+        AutoAnimalSales.log("'%s' (farm %d): sold %d animals for %.0f, %d lost offspring for %.0f",
+            tostring(name), farmId, numSold, sellPrice, numLost, lostPrice)
+        AutoAnimalSalesNotifyEvent.sendToFarm(placeable, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
     end
 
     return numSold
 end
 
 --- Shows the notification on this machine (client side).
-function AutoAnimalSales.showNotification(typeIndex, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
-    local typeName = AutoAnimalSales.getTypeNameByIndex(typeIndex)
-    local animalType = g_currentMission.animalSystem:getTypeByIndex(typeIndex)
-    local title = AutoAnimalSales.getAnimalTypeTitle(typeName, animalType)
+function AutoAnimalSales.showNotification(placeable, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
+    local name = AutoAnimalSales.getHusbandryName(placeable)
 
     if numSold > 0 then
-        local text = string.format(AutoAnimalSales.getText("aas_notify_sold"), title, numSold, fromPercent, toPercent,
+        local text = string.format(AutoAnimalSales.getText("aas_notify_sold"), name, numSold, fromPercent, toPercent,
             g_i18n:formatMoney(sellPrice, 0, true, true))
         g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO, text)
     end
     if numLost > 0 then
-        local text = string.format(AutoAnimalSales.getText("aas_notify_lost"), title, numLost,
+        local text = string.format(AutoAnimalSales.getText("aas_notify_lost"), name, numLost,
             g_i18n:formatMoney(lostPrice, 0, true, true))
         g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO, text)
     end
@@ -555,19 +563,15 @@ function AutoAnimalSales:loadMap(filename)
     if g_currentMission:getIsServer() then
         self:loadSettings()
     end
-    -- make sure every animal type has an entry
-    for _, t in ipairs(AutoAnimalSales.getAnimalTypes()) do
-        self:getSetting(t.name)
-    end
 
-    addConsoleCommand("aasStatus", "AutoAnimalSales: show stock and capacity per animal type", "consoleStatus", self)
-    addConsoleCommand("aasCheck", "AutoAnimalSales: run the sell check now for all enabled animal types", "consoleCheck", self)
+    addConsoleCommand("aasStatus", "AutoAnimalSales: show stock, capacity and settings of your husbandries", "consoleStatus", self)
+    addConsoleCommand("aasCheck", "AutoAnimalSales: run the sell check now for all enabled husbandries of your farm", "consoleCheck", self)
 end
 
 function AutoAnimalSales:deleteMap()
     removeConsoleCommand("aasStatus")
     removeConsoleCommand("aasCheck")
-    self.settings = {}
+    self.loadedSettings = {}
     self.pendingChecks = {}
     self.checkTimer = nil
 end
@@ -583,13 +587,16 @@ function AutoAnimalSales:update(dt)
 end
 
 function AutoAnimalSales:consoleStatus()
-    local farmId = g_currentMission:getFarmId()
     local lines = {}
-    for _, t in ipairs(AutoAnimalSales.getAnimalTypes()) do
-        local numAnimals, capacity, numHusbandries = AutoAnimalSales.getStock(farmId, t.index)
-        local s = self:getSetting(t.name)
-        table.insert(lines, string.format("%-8s %d husbandries, %d/%d animals | enabled=%s threshold=%d%% target=%d%% mode=%d",
-            t.name, numHusbandries, numAnimals, capacity, tostring(s.enabled), s.threshold, s.target, s.mode))
+    for _, placeable in ipairs(AutoAnimalSales.getHusbandries(g_currentMission:getFarmId())) do
+        local s = self:getSetting(placeable)
+        table.insert(lines, string.format("%s [%s]: %d/%d animals | enabled=%s threshold=%d%% target=%d%% mode=%d",
+            tostring(AutoAnimalSales.getHusbandryName(placeable)), tostring(placeable:getUniqueId()),
+            placeable:getNumOfAnimals(), placeable:getMaxNumOfAnimals(),
+            tostring(s.enabled), s.threshold, s.target, s.mode))
+    end
+    if #lines == 0 then
+        return "No husbandries"
     end
     return table.concat(lines, "\n")
 end
@@ -598,10 +605,9 @@ function AutoAnimalSales:consoleCheck()
     if not g_currentMission:getIsServer() then
         return "Only available on the server"
     end
-    local farmId = g_currentMission:getFarmId()
     local total = 0
-    for _, t in ipairs(AutoAnimalSales.getAnimalTypes()) do
-        total = total + self:checkAndSell(farmId, t.index, nil)
+    for _, placeable in ipairs(AutoAnimalSales.getHusbandries(g_currentMission:getFarmId())) do
+        total = total + self:checkAndSell(placeable, nil)
     end
     return string.format("Sold %d animals", total)
 end
@@ -621,10 +627,6 @@ FSCareerMissionInfo.saveToXMLFile = Utils.appendedFunction(FSCareerMissionInfo.s
     if g_currentMission ~= nil and g_currentMission:getIsServer() then
         AutoAnimalSales:saveSettings(missionInfo)
     end
-end)
-
-FSBaseMission.sendInitialClientState = Utils.appendedFunction(FSBaseMission.sendInitialClientState, function(mission, connection, user, farm)
-    connection:sendEvent(AutoAnimalSalesSettingsEvent.new(AutoAnimalSales.settings))
 end)
 
 addModEventListener(AutoAnimalSales)

@@ -1,9 +1,10 @@
 --
 -- AutoAnimalSalesSettingsEvent
 --
--- Transfers the complete settings table.
--- client -> server: an admin changed a setting (server checks permission, then broadcasts)
--- server -> client: initial sync on join and after every change
+-- Transfers the setting of one husbandry.
+-- client -> server: a player changed a setting (server checks permission, then broadcasts)
+-- server -> client: after every change
+-- The initial sync on join is part of the husbandry's own read/write stream.
 --
 
 AutoAnimalSalesSettingsEvent = {}
@@ -15,60 +16,47 @@ function AutoAnimalSalesSettingsEvent.emptyNew()
     return Event.new(AutoAnimalSalesSettingsEvent_mt)
 end
 
-function AutoAnimalSalesSettingsEvent.new(settings)
+function AutoAnimalSalesSettingsEvent.new(placeable, setting)
     local self = AutoAnimalSalesSettingsEvent.emptyNew()
-    self.settings = settings
+    self.placeable = placeable
+    self.setting = setting
     return self
 end
 
 function AutoAnimalSalesSettingsEvent:writeStream(streamId, connection)
-    local typeNames = {}
-    for typeName, _ in pairs(self.settings) do
-        table.insert(typeNames, typeName)
-    end
-    streamWriteUInt8(streamId, #typeNames)
-    for _, typeName in ipairs(typeNames) do
-        local setting = self.settings[typeName]
-        streamWriteString(streamId, typeName)
-        streamWriteBool(streamId, setting.enabled)
-        streamWriteUInt8(streamId, setting.threshold)
-        streamWriteUInt8(streamId, setting.target)
-        streamWriteUInt8(streamId, setting.mode)
-    end
+    NetworkUtil.writeNodeObject(streamId, self.placeable)
+    AutoAnimalSales.writeSettingToStream(streamId, self.setting)
 end
 
 function AutoAnimalSalesSettingsEvent:readStream(streamId, connection)
-    self.settings = {}
-    local count = streamReadUInt8(streamId)
-    for _ = 1, count do
-        local typeName = streamReadString(streamId)
-        self.settings[typeName] = {
-            enabled = streamReadBool(streamId),
-            threshold = streamReadUInt8(streamId),
-            target = streamReadUInt8(streamId),
-            mode = streamReadUInt8(streamId)
-        }
-    end
+    self.placeable = NetworkUtil.readNodeObject(streamId)
+    self.setting = AutoAnimalSales.readSettingFromStream(streamId)
     self:run(connection)
 end
 
 function AutoAnimalSalesSettingsEvent:run(connection)
+    if not AutoAnimalSales.isHusbandry(self.placeable) then
+        return
+    end
+
     if not connection:getIsServer() then
         -- we are the server, a client sent a change
-        if not AutoAnimalSalesSettingsEvent.isAdminConnection(connection) then
-            AutoAnimalSales.log("Rejected settings change from non-admin client")
-            connection:sendEvent(AutoAnimalSalesSettingsEvent.new(AutoAnimalSales.settings))
+        if not AutoAnimalSalesSettingsEvent.mayEdit(connection, self.placeable) then
+            AutoAnimalSales.log("Rejected settings change for '%s' from a client without permission",
+                tostring(AutoAnimalSales.getHusbandryName(self.placeable)))
+            connection:sendEvent(AutoAnimalSalesSettingsEvent.new(self.placeable, AutoAnimalSales:getSetting(self.placeable)))
             return
         end
-        AutoAnimalSales:applySettings(self.settings)
-        g_server:broadcastEvent(AutoAnimalSalesSettingsEvent.new(AutoAnimalSales.settings), false)
+        AutoAnimalSales:applySetting(self.placeable, self.setting)
+        g_server:broadcastEvent(AutoAnimalSalesSettingsEvent.new(self.placeable, self.placeable.aasSetting), false)
     else
-        -- we are a client, the server sent the current settings
-        AutoAnimalSales:applySettings(self.settings)
+        -- we are a client, the server sent the current setting
+        AutoAnimalSales:applySetting(self.placeable, self.setting)
     end
 end
 
-function AutoAnimalSalesSettingsEvent.isAdminConnection(connection)
+--- Admins and members of the farm owning the husbandry may edit its settings.
+function AutoAnimalSalesSettingsEvent.mayEdit(connection, placeable)
     local userManager = g_currentMission.userManager
     if userManager == nil or userManager.getUserByConnection == nil then
         return true
@@ -77,8 +65,9 @@ function AutoAnimalSalesSettingsEvent.isAdminConnection(connection)
     if user == nil then
         return false
     end
-    if user.getIsMasterUser ~= nil then
-        return user:getIsMasterUser()
+    if user.getIsMasterUser ~= nil and user:getIsMasterUser() then
+        return true
     end
-    return true
+    local farm = g_farmManager ~= nil and g_farmManager:getFarmByUserId(user:getId()) or nil
+    return farm ~= nil and farm.farmId == placeable:getOwnerFarmId()
 end

@@ -2,7 +2,7 @@
 -- AutoAnimalSalesNotifyEvent
 --
 -- server -> clients: shows the info popup for an automatic sale.
--- Only numbers are sent, the text is built on the client in its own language.
+-- Only the husbandry and numbers are sent, the text is built on the client in its own language.
 --
 
 AutoAnimalSalesNotifyEvent = {}
@@ -14,10 +14,9 @@ function AutoAnimalSalesNotifyEvent.emptyNew()
     return Event.new(AutoAnimalSalesNotifyEvent_mt)
 end
 
-function AutoAnimalSalesNotifyEvent.new(farmId, typeIndex, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
+function AutoAnimalSalesNotifyEvent.new(placeable, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
     local self = AutoAnimalSalesNotifyEvent.emptyNew()
-    self.farmId = farmId
-    self.typeIndex = typeIndex
+    self.placeable = placeable
     self.numSold = numSold
     self.fromPercent = fromPercent
     self.toPercent = toPercent
@@ -28,8 +27,7 @@ function AutoAnimalSalesNotifyEvent.new(farmId, typeIndex, numSold, fromPercent,
 end
 
 function AutoAnimalSalesNotifyEvent:writeStream(streamId, connection)
-    streamWriteUIntN(streamId, self.farmId, FarmManager.FARM_ID_SEND_NUM_BITS)
-    streamWriteUInt8(streamId, self.typeIndex)
+    NetworkUtil.writeNodeObject(streamId, self.placeable)
     streamWriteInt32(streamId, self.numSold)
     streamWriteUInt16(streamId, self.fromPercent)
     streamWriteUInt16(streamId, self.toPercent)
@@ -39,8 +37,7 @@ function AutoAnimalSalesNotifyEvent:writeStream(streamId, connection)
 end
 
 function AutoAnimalSalesNotifyEvent:readStream(streamId, connection)
-    self.farmId = streamReadUIntN(streamId, FarmManager.FARM_ID_SEND_NUM_BITS)
-    self.typeIndex = streamReadUInt8(streamId)
+    self.placeable = NetworkUtil.readNodeObject(streamId)
     self.numSold = streamReadInt32(streamId)
     self.fromPercent = streamReadUInt16(streamId)
     self.toPercent = streamReadUInt16(streamId)
@@ -57,14 +54,15 @@ function AutoAnimalSalesNotifyEvent:run(connection)
 end
 
 function AutoAnimalSalesNotifyEvent.showIfOwnFarm(e)
-    if g_currentMission ~= nil and g_currentMission:getFarmId() == e.farmId then
-        AutoAnimalSales.showNotification(e.typeIndex, e.numSold, e.fromPercent, e.toPercent, e.sellPrice, e.numLost, e.lostPrice)
+    if g_currentMission ~= nil and AutoAnimalSales.isHusbandry(e.placeable)
+        and g_currentMission:getFarmId() == e.placeable:getOwnerFarmId() then
+        AutoAnimalSales.showNotification(e.placeable, e.numSold, e.fromPercent, e.toPercent, e.sellPrice, e.numLost, e.lostPrice)
     end
 end
 
 --- Server side: notify the local player (singleplayer/host) and all clients.
-function AutoAnimalSalesNotifyEvent.sendToFarm(farmId, typeIndex, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
-    local event = AutoAnimalSalesNotifyEvent.new(farmId, typeIndex, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
+function AutoAnimalSalesNotifyEvent.sendToFarm(placeable, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
+    local event = AutoAnimalSalesNotifyEvent.new(placeable, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
     if g_client ~= nil then
         AutoAnimalSalesNotifyEvent.showIfOwnFarm(event)
     end
