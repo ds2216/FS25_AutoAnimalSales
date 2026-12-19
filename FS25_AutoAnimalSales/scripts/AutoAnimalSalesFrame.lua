@@ -138,9 +138,9 @@ end
 function AutoAnimalSalesFrame:onFrameOpen()
     AutoAnimalSalesFrame:superClass().onFrameOpen(self)
 
-    if not self.elementsCreated then
-        self:createElements()
-    end
+    -- rebuild on every open: husbandries may have been bought or sold meanwhile
+    self:resetElements()
+    self:createElements()
     self:refresh()
 
     if self.settingsSlider ~= nil then
@@ -164,6 +164,7 @@ function AutoAnimalSalesFrame:createElements()
         AutoAnimalSales.getText("aas_mode_youngest"),
         AutoAnimalSales.getText("aas_mode_mixed")
     }
+    local binaryTexts = {g_i18n:getText("ui_off"), g_i18n:getText("ui_on")}
     local thresholdTexts, targetTexts = {}, {}
     for _, v in ipairs(AutoAnimalSalesFrame.THRESHOLD_VALUES) do
         table.insert(thresholdTexts, string.format("%d %%", v))
@@ -172,17 +173,17 @@ function AutoAnimalSalesFrame:createElements()
         table.insert(targetTexts, string.format("%d %%", v))
     end
 
+    local farmId = g_currentMission:getFarmId()
     for _, t in ipairs(AutoAnimalSales.getAnimalTypes()) do
-        local title = AutoAnimalSales.getAnimalTypeTitle(t.name, t.animalType)
+        local _, _, numHusbandries = AutoAnimalSales.getStock(farmId, t.index)
+        if numHusbandries > 0 then
+            self:addSection(t, binaryTexts, thresholdTexts, targetTexts, modeTexts)
+        end
+    end
 
+    if #self.sectionHeaders == 0 then
         local header = self.sectionHeaderPrefab:clone(self.settingsLayout)
-        header:setText(title)
-        table.insert(self.sectionHeaders, {element = header, typeName = t.name, typeIndex = t.index, title = title})
-
-        self:addRow(self.binaryPrefab, t.name, "binary", "aas_enabled", {g_i18n:getText("ui_off"), g_i18n:getText("ui_on")})
-        self:addRow(self.multiPrefab, t.name, "threshold", "aas_threshold", thresholdTexts)
-        self:addRow(self.multiPrefab, t.name, "target", "aas_target", targetTexts)
-        self:addRow(self.multiPrefab, t.name, "mode", "aas_mode", modeTexts)
+        header:setText(AutoAnimalSales.getText("aas_noHusbandries"))
     end
 
     self.settingsLayout:invalidateLayout()
@@ -190,9 +191,32 @@ function AutoAnimalSalesFrame:createElements()
     AutoAnimalSales.debug("Menu page: %d animal types, %d rows", #self.sectionHeaders, #self.rows)
 end
 
+function AutoAnimalSalesFrame:addSection(t, binaryTexts, thresholdTexts, targetTexts, modeTexts)
+    local title = AutoAnimalSales.getAnimalTypeTitle(t.name, t.animalType)
+
+    local header = self.sectionHeaderPrefab:clone(self.settingsLayout)
+    header:setText(title)
+    table.insert(self.sectionHeaders, {element = header, typeName = t.name, typeIndex = t.index, title = title})
+
+    self.isEvenRow = false
+    self:addRow(self.binaryPrefab, t.name, "binary", "aas_enabled", binaryTexts)
+    self:addRow(self.multiPrefab, t.name, "threshold", "aas_threshold", thresholdTexts)
+    self:addRow(self.multiPrefab, t.name, "target", "aas_target", targetTexts)
+    self:addRow(self.multiPrefab, t.name, "mode", "aas_mode", modeTexts)
+end
+
 function AutoAnimalSalesFrame:addRow(prefab, typeName, kind, textKey, texts)
     local box = prefab:clone(self.settingsLayout)
     local option, title, tooltip = getRowParts(box)
+
+    -- alternating row background like the game's settings page (the profile itself has no color)
+    local colors = InGameMenuSettingsFrame ~= nil and InGameMenuSettingsFrame.COLOR_ALTERNATING or nil
+    if colors ~= nil and colors[self.isEvenRow] ~= nil then
+        box:setImageColor(nil, unpack(colors[self.isEvenRow]))
+    else
+        box:setImageColor(nil, 0, 0, 0, 0)
+    end
+    self.isEvenRow = not self.isEvenRow
 
     title:setText(AutoAnimalSales.getText(textKey))
     if tooltip ~= nil then
