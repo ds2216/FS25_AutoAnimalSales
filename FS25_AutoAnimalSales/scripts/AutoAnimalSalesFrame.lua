@@ -115,10 +115,24 @@ function AutoAnimalSalesFrame:initialize()
     end
 end
 
+--- Must never fail: an error here aborts the game's cleanup when leaving a savegame (black screen).
+-- The game also deletes clones of this frame which have no prefab fields.
 function AutoAnimalSalesFrame:delete()
-    self.sectionHeaderPrefab:delete()
-    self.binaryPrefab:delete()
-    self.multiPrefab:delete()
+    for _, name in ipairs({"sectionHeaderPrefab", "binaryPrefab", "multiPrefab"}) do
+        local prefab = self[name]
+        if prefab ~= nil then
+            self[name] = nil
+            -- prefabs are unlinked in initialize(), so the frame does not delete them itself
+            if prefab.parent == nil then
+                prefab:delete()
+            end
+        end
+    end
+    if AutoAnimalSalesFrame.instance == self then
+        AutoAnimalSalesFrame.instance = nil
+    end
+    self.rows = {}
+    self.sectionHeaders = {}
     AutoAnimalSalesFrame:superClass().delete(self)
 end
 
