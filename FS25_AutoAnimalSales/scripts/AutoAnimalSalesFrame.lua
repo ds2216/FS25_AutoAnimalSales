@@ -169,7 +169,8 @@ end
 ---------------------------------------------------------------------------
 
 local function getRowParts(box)
-    return box:getDescendantByName("option"), box:getDescendantByName("title"), box:getDescendantByName("tooltip")
+    return box:getDescendantByName("option"), box:getDescendantByName("title"), box:getDescendantByName("tooltip"),
+        box:getDescendantByName("absolute")
 end
 
 function AutoAnimalSalesFrame:createElements()
@@ -221,7 +222,7 @@ end
 
 function AutoAnimalSalesFrame:addRow(prefab, typeName, kind, textKey, texts)
     local box = prefab:clone(self.settingsLayout)
-    local option, title, tooltip = getRowParts(box)
+    local option, title, tooltip, absolute = getRowParts(box)
 
     -- alternating row background like the game's settings page (the profile itself has no color)
     local colors = InGameMenuSettingsFrame ~= nil and InGameMenuSettingsFrame.COLOR_ALTERNATING or nil
@@ -241,7 +242,11 @@ function AutoAnimalSalesFrame:addRow(prefab, typeName, kind, textKey, texts)
     option.aasKind = kind
 
     FocusManager:loadElementFromCustomValues(box)
-    table.insert(self.rows, {option = option, typeName = typeName, kind = kind})
+    if absolute ~= nil then
+        absolute:setText("")
+    end
+
+    table.insert(self.rows, {option = option, absolute = absolute, typeName = typeName, kind = kind})
 end
 
 
@@ -267,8 +272,10 @@ function AutoAnimalSalesFrame:refresh()
 
     -- stock info in the section headers
     local farmId = g_currentMission:getFarmId()
+    local capacities = {}
     for _, h in ipairs(self.sectionHeaders) do
         local numAnimals, capacity, numHusbandries = AutoAnimalSales.getStock(farmId, h.typeIndex)
+        capacities[h.typeName] = capacity
         local text
         if numHusbandries == 0 then
             text = string.format(AutoAnimalSales.getText("aas_section_none"), h.title)
@@ -293,6 +300,19 @@ function AutoAnimalSalesFrame:refresh()
             option:setState(setting.mode, false)
         end
         option:setDisabled(not canEdit or (row.kind ~= "binary" and not setting.enabled))
+
+        -- absolute number of animals for the percent values
+        if row.absolute ~= nil then
+            local capacity = capacities[row.typeName] or 0
+            local text = ""
+            if row.kind == "threshold" then
+                text = string.format(AutoAnimalSales.getText("aas_absolute"), AutoAnimalSales.getThresholdCount(capacity, setting.threshold))
+            elseif row.kind == "target" then
+                text = string.format(AutoAnimalSales.getText("aas_absolute"), AutoAnimalSales.getTargetCount(capacity, setting.target))
+            end
+            row.absolute:setText(text)
+            row.absolute:setDisabled(not setting.enabled)
+        end
     end
 end
 

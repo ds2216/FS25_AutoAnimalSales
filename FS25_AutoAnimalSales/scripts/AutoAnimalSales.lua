@@ -370,6 +370,16 @@ function AutoAnimalSales.getHusbandries(farmId, typeIndex)
     return result
 end
 
+--- Smallest number of animals at which a sale is triggered (stock >= threshold % of capacity).
+function AutoAnimalSales.getThresholdCount(capacity, threshold)
+    return math.ceil(capacity * threshold / 100)
+end
+
+--- Number of animals the stock is reduced to.
+function AutoAnimalSales.getTargetCount(capacity, target)
+    return math.floor(capacity * target / 100)
+end
+
 --- @return numAnimals, capacity, numHusbandries of one animal type of a farm
 function AutoAnimalSales.getStock(farmId, typeIndex)
     local capacity, numAnimals = 0, 0
@@ -447,8 +457,8 @@ function AutoAnimalSales:checkAndSell(farmId, typeIndex, lost)
     local fromPercent = 0
     if capacity > 0 then
         fromPercent = math.floor(numAnimals * 100 / capacity + 0.5)
-        if numAnimals * 100 >= setting.threshold * capacity then
-            local targetNum = math.floor(capacity * setting.target / 100)
+        if numAnimals >= AutoAnimalSales.getThresholdCount(capacity, setting.threshold) then
+            local targetNum = AutoAnimalSales.getTargetCount(capacity, setting.target)
             numToSell = math.max(numAnimals - targetNum, 0)
         end
     end

@@ -12,6 +12,7 @@
         <text name="aas_threshold_tip"     text="Erreicht oder überschreitet der Bestand diesen Anteil der Kapazität aller Ställe dieser Tierart, wird verkauft." />
         <text name="aas_target"            text="Reduzieren auf" />
         <text name="aas_target_tip"        text="Der Bestand wird durch den Verkauf auf diesen Anteil der Gesamtkapazität reduziert." />
+        <text name="aas_absolute"          text="%d Tiere" />
         <text name="aas_mode"              text="Verkaufte Tiere" />
         <text name="aas_mode_tip"          text="Ob die ältesten, die jüngsten oder je zur Hälfte älteste und jüngste Tiere verkauft werden." />
         <text name="aas_mode_oldest"       text="Älteste" />
