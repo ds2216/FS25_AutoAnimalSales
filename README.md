@@ -10,6 +10,7 @@ husbandry reaches a configurable number.
   - on/off (default: off, also for newly bought husbandries)
   - *sell from*: number of animals, default about 95 % of the capacity
   - *reduce to*: number of animals, default about 85 % of the capacity
+  - the arrows step by 1 to 50 animals depending on the capacity; hold left shift for single steps
   - which animals: oldest, youngest, or half/half
   - each section header shows the current stock and capacity
 - Offspring that would be lost because the husbandry is full are sold at the newborn price.

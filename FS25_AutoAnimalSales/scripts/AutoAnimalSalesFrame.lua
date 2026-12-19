@@ -166,32 +166,28 @@ local function getRowParts(box)
     return box:getDescendantByName("option"), box:getDescendantByName("title"), box:getDescendantByName("tooltip")
 end
 
---- Selectable numbers of animals from minValue to maxValue; the step grows with the capacity.
--- The current value is always contained.
-local function buildValues(minValue, maxValue, capacity, current)
-    local step = 1
+--- Step used by the arrows (without shift) depending on the capacity.
+local function getValueStep(capacity)
     for _, s in ipairs(AutoAnimalSalesFrame.VALUE_STEPS) do
         if capacity <= s[1] then
-            step = s[2]
-            break
+            return s[2]
         end
     end
+    return 1
+end
 
-    local values, seen = {}, {}
-    local function add(v)
-        if v >= minValue and v <= maxValue and not seen[v] then
-            seen[v] = true
-            table.insert(values, v)
-        end
+--- All numbers from minValue to maxValue (single steps; larger steps are applied in onOptionChanged).
+local function buildValues(minValue, maxValue)
+    local values = {}
+    for v = minValue, maxValue do
+        table.insert(values, v)
     end
-    add(minValue)
-    for v = math.ceil(minValue / step) * step, maxValue, step do
-        add(v)
-    end
-    add(maxValue)
-    add(current)
-    table.sort(values)
     return values
+end
+
+--- Left shift held: single steps instead of the capacity dependent step.
+local function isSingleStep()
+    return Input ~= nil and Input.KEY_lshift ~= nil and Input.isKeyPressed(Input.KEY_lshift)
 end
 
 local function formatAnimals(values)
@@ -259,9 +255,8 @@ function AutoAnimalSalesFrame:addSection(placeable, title)
     table.insert(self.sectionHeaders, {element = header, placeable = placeable, title = title})
 
     local capacity = AutoAnimalSales.getCapacity(placeable)
-    local setting = AutoAnimalSales:getSetting(placeable)
-    local thresholdValues = buildValues(1, math.max(capacity, 1), capacity, setting.threshold)
-    local targetValues = buildValues(0, math.max(capacity - 1, 0), capacity, setting.target)
+    local thresholdValues = buildValues(1, math.max(capacity, 1))
+    local targetValues = buildValues(0, math.max(capacity - 1, 0))
 
     self.isEvenRow = false
     self:addRow(self.binaryPrefab, placeable, "binary", "aas_enabled", self.binaryTexts, nil)
@@ -289,7 +284,8 @@ function AutoAnimalSalesFrame:addRow(prefab, placeable, kind, textKey, texts, va
     end
     option:setTexts(texts)
 
-    local row = {option = option, placeable = placeable, kind = kind, values = values}
+    local row = {option = option, placeable = placeable, kind = kind, values = values,
+        step = getValueStep(AutoAnimalSales.getCapacity(placeable))}
     option.aasRow = row
 
     FocusManager:loadElementFromCustomValues(box)
@@ -359,6 +355,18 @@ function AutoAnimalSalesFrame:refresh()
     end
 end
 
+--- Turns a single step (or a fast scroll) of the option into a step on the grid of the given step size.
+function AutoAnimalSalesFrame.applyStep(value, old, step, minValue, maxValue)
+    -- next grid value in the direction of the change, at least as far as the option moved (fast scroll)
+    local result
+    if value > old then
+        result = math.max((math.floor(old / step) + 1) * step, math.ceil(value / step) * step)
+    else
+        result = math.min((math.ceil(old / step) - 1) * step, math.floor(value / step) * step)
+    end
+    return math.max(minValue, math.min(maxValue, result))
+end
+
 function AutoAnimalSalesFrame:onOptionChanged(state, element)
     local row = element ~= nil and element.aasRow or nil
     if row == nil or not AutoAnimalSales.isHusbandry(row.placeable) then
@@ -370,6 +378,11 @@ function AutoAnimalSalesFrame:onOptionChanged(state, element)
         key, value = "enabled", state == BinaryOptionElement.STATE_RIGHT
     elseif row.kind == "threshold" or row.kind == "target" then
         key, value = row.kind, row.values[state]
+        local old = AutoAnimalSales:getSetting(row.placeable)[row.kind]
+        if value ~= nil and old ~= nil and value ~= old and row.step > 1 and not isSingleStep() then
+            value = AutoAnimalSalesFrame.applyStep(value, old, row.step, row.values[1], row.values[#row.values])
+            row.option:setState(indexOf(row.values, value), false)
+        end
     else
         key, value = "mode", state
     end

@@ -8,9 +8,9 @@
         <text name="aas_enabled"           text="Auto-Verkauf aktiv" />
         <text name="aas_enabled_tip"       text="Verkauft nach Geburten in diesem Stall automatisch Tiere, wenn die Schwelle erreicht ist." />
         <text name="aas_threshold"         text="Verkaufen ab" />
-        <text name="aas_threshold_tip"     text="Erreicht oder überschreitet der Bestand dieses Stalls diese Anzahl, wird verkauft." />
+        <text name="aas_threshold_tip"     text="Erreicht oder überschreitet der Bestand dieses Stalls diese Anzahl, wird verkauft. Linke Umschalttaste gedrückt halten für Einzelschritte." />
         <text name="aas_target"            text="Reduzieren auf" />
-        <text name="aas_target_tip"        text="Der Bestand wird durch den Verkauf auf diese Anzahl reduziert." />
+        <text name="aas_target_tip"        text="Der Bestand wird durch den Verkauf auf diese Anzahl reduziert. Linke Umschalttaste gedrückt halten für Einzelschritte." />
         <text name="aas_animals"           text="%d Tiere" />
         <text name="aas_mode"              text="Verkaufte Tiere" />
         <text name="aas_mode_tip"          text="Ob die ältesten, die jüngsten oder je zur Hälfte älteste und jüngste Tiere verkauft werden." />
