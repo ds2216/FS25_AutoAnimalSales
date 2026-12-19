@@ -25,7 +25,6 @@
                 <Text profile="fs25_multiTextOptionTooltip" name="tooltip" />
             </MultiTextOption>
             <Text profile="fs25_settingsMultiTextOptionTitle" name="title" />
-            <Text profile="aas_absoluteValue" name="absolute" />
         </Bitmap>
     </GuiElement>
 
@@ -35,14 +34,4 @@
         </ThreePartBitmap>
     </ThreePartBitmap>
 
-    <GUIProfiles>
-        <!-- absolute number of animals, right-aligned directly left of the option (option: 280px wide, 10px from the right) -->
-        <Profile name="aas_absoluteValue" extends="fs25_textDefault" with="anchorMiddleRight">
-            <size value="160px 36px" />
-            <position value="-305px 0px" />
-            <textSize value="16px" />
-            <textAlignment value="right" />
-            <textVerticalAlignment value="middle" />
-        </Profile>
-    </GUIProfiles>
 </GUI>

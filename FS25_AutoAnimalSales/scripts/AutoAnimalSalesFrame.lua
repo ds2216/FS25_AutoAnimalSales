@@ -11,14 +11,8 @@ AutoAnimalSalesFrame.PAGE_NAME = "pageAutoAnimalSales"
 AutoAnimalSalesFrame.ICON_FILENAME = "menuIcon_autoAnimalSales.dds"
 AutoAnimalSalesFrame.ICON_SIZE = 128
 
-AutoAnimalSalesFrame.THRESHOLD_VALUES = {}
-for v = 10, 100, 5 do
-    table.insert(AutoAnimalSalesFrame.THRESHOLD_VALUES, v)
-end
-AutoAnimalSalesFrame.TARGET_VALUES = {}
-for v = 0, 95, 5 do
-    table.insert(AutoAnimalSalesFrame.TARGET_VALUES, v)
-end
+-- step size of the selectable numbers of animals depending on the capacity: {up to capacity, step}
+AutoAnimalSalesFrame.VALUE_STEPS = {{100, 1}, {300, 2}, {1000, 5}, {3000, 10}, {math.huge, 50}}
 
 local AutoAnimalSalesFrame_mt = Class(AutoAnimalSalesFrame, TabbedMenuFrameElement)
 
@@ -27,7 +21,7 @@ AutoAnimalSalesFrame.instance = nil
 
 function AutoAnimalSalesFrame.new()
     local self = TabbedMenuFrameElement.new(nil, AutoAnimalSalesFrame_mt)
-    self.rows = {}           -- {option, absolute, placeable, kind}
+    self.rows = {}           -- {option, placeable, kind, values}
     self.sectionHeaders = {} -- {element, placeable, title}
     self.elementsCreated = false
     return self
@@ -169,27 +163,53 @@ end
 ---------------------------------------------------------------------------
 
 local function getRowParts(box)
-    return box:getDescendantByName("option"), box:getDescendantByName("title"), box:getDescendantByName("tooltip"),
-        box:getDescendantByName("absolute")
+    return box:getDescendantByName("option"), box:getDescendantByName("title"), box:getDescendantByName("tooltip")
+end
+
+--- Selectable numbers of animals from minValue to maxValue; the step grows with the capacity.
+-- The current value is always contained.
+local function buildValues(minValue, maxValue, capacity, current)
+    local step = 1
+    for _, s in ipairs(AutoAnimalSalesFrame.VALUE_STEPS) do
+        if capacity <= s[1] then
+            step = s[2]
+            break
+        end
+    end
+
+    local values, seen = {}, {}
+    local function add(v)
+        if v >= minValue and v <= maxValue and not seen[v] then
+            seen[v] = true
+            table.insert(values, v)
+        end
+    end
+    add(minValue)
+    for v = math.ceil(minValue / step) * step, maxValue, step do
+        add(v)
+    end
+    add(maxValue)
+    add(current)
+    table.sort(values)
+    return values
+end
+
+local function formatAnimals(values)
+    local texts = {}
+    local fmt = AutoAnimalSales.getText("aas_animals")
+    for _, v in ipairs(values) do
+        table.insert(texts, string.format(fmt, v))
+    end
+    return texts
 end
 
 function AutoAnimalSalesFrame:createElements()
-    local texts = {
-        binary = {g_i18n:getText("ui_off"), g_i18n:getText("ui_on")},
-        threshold = {},
-        target = {},
-        mode = {
-            AutoAnimalSales.getText("aas_mode_oldest"),
-            AutoAnimalSales.getText("aas_mode_youngest"),
-            AutoAnimalSales.getText("aas_mode_mixed")
-        }
+    self.binaryTexts = {g_i18n:getText("ui_off"), g_i18n:getText("ui_on")}
+    self.modeTexts = {
+        AutoAnimalSales.getText("aas_mode_oldest"),
+        AutoAnimalSales.getText("aas_mode_youngest"),
+        AutoAnimalSales.getText("aas_mode_mixed")
     }
-    for _, v in ipairs(AutoAnimalSalesFrame.THRESHOLD_VALUES) do
-        table.insert(texts.threshold, string.format("%d %%", v))
-    end
-    for _, v in ipairs(AutoAnimalSalesFrame.TARGET_VALUES) do
-        table.insert(texts.target, string.format("%d %%", v))
-    end
 
     -- husbandries of the own farm, sorted by animal type and name
     local husbandries = AutoAnimalSales.getHusbandries(g_currentMission:getFarmId())
@@ -220,7 +240,7 @@ function AutoAnimalSalesFrame:createElements()
     end
 
     for _, e in ipairs(entries) do
-        self:addSection(e.placeable, e.title, texts)
+        self:addSection(e.placeable, e.title)
     end
 
     if #self.sectionHeaders == 0 then
@@ -233,21 +253,26 @@ function AutoAnimalSalesFrame:createElements()
     AutoAnimalSales.debug("Menu page: %d husbandries, %d rows", #self.sectionHeaders, #self.rows)
 end
 
-function AutoAnimalSalesFrame:addSection(placeable, title, texts)
+function AutoAnimalSalesFrame:addSection(placeable, title)
     local header = self.sectionHeaderPrefab:clone(self.settingsLayout)
     header:setText(title)
     table.insert(self.sectionHeaders, {element = header, placeable = placeable, title = title})
 
+    local capacity = AutoAnimalSales.getCapacity(placeable)
+    local setting = AutoAnimalSales:getSetting(placeable)
+    local thresholdValues = buildValues(1, math.max(capacity, 1), capacity, setting.threshold)
+    local targetValues = buildValues(0, math.max(capacity - 1, 0), capacity, setting.target)
+
     self.isEvenRow = false
-    self:addRow(self.binaryPrefab, placeable, "binary", "aas_enabled", texts.binary)
-    self:addRow(self.multiPrefab, placeable, "threshold", "aas_threshold", texts.threshold)
-    self:addRow(self.multiPrefab, placeable, "target", "aas_target", texts.target)
-    self:addRow(self.multiPrefab, placeable, "mode", "aas_mode", texts.mode)
+    self:addRow(self.binaryPrefab, placeable, "binary", "aas_enabled", self.binaryTexts, nil)
+    self:addRow(self.multiPrefab, placeable, "threshold", "aas_threshold", formatAnimals(thresholdValues), thresholdValues)
+    self:addRow(self.multiPrefab, placeable, "target", "aas_target", formatAnimals(targetValues), targetValues)
+    self:addRow(self.multiPrefab, placeable, "mode", "aas_mode", self.modeTexts, nil)
 end
 
-function AutoAnimalSalesFrame:addRow(prefab, placeable, kind, textKey, texts)
+function AutoAnimalSalesFrame:addRow(prefab, placeable, kind, textKey, texts, values)
     local box = prefab:clone(self.settingsLayout)
-    local option, title, tooltip, absolute = getRowParts(box)
+    local option, title, tooltip = getRowParts(box)
 
     -- alternating row background like the game's settings page (the profile itself has no color)
     local colors = InGameMenuSettingsFrame ~= nil and InGameMenuSettingsFrame.COLOR_ALTERNATING or nil
@@ -263,21 +288,31 @@ function AutoAnimalSalesFrame:addRow(prefab, placeable, kind, textKey, texts)
         tooltip:setText(AutoAnimalSales.getText(textKey .. "_tip"))
     end
     option:setTexts(texts)
-    option.aasPlaceable = placeable
-    option.aasKind = kind
+
+    local row = {option = option, placeable = placeable, kind = kind, values = values}
+    option.aasRow = row
 
     FocusManager:loadElementFromCustomValues(box)
-    if absolute ~= nil then
-        absolute:setText("")
-    end
 
-    table.insert(self.rows, {option = option, absolute = absolute, placeable = placeable, kind = kind})
+    table.insert(self.rows, row)
 end
 
 
 ---------------------------------------------------------------------------
 -- State
 ---------------------------------------------------------------------------
+
+--- Makes sure the exact value can be shown (e.g. target corrected to threshold - 1).
+local function ensureValue(row, value)
+    for _, v in ipairs(row.values) do
+        if v == value then
+            return
+        end
+    end
+    table.insert(row.values, value)
+    table.sort(row.values)
+    row.option:setTexts(formatAnimals(row.values))
+end
 
 local function indexOf(list, value)
     local best, bestDiff = 1, math.huge
@@ -298,10 +333,8 @@ function AutoAnimalSalesFrame:refresh()
     -- stock info in the section headers
     for _, h in ipairs(self.sectionHeaders) do
         if AutoAnimalSales.isHusbandry(h.placeable) then
-            local numAnimals = h.placeable:getNumOfAnimals()
-            local capacity = h.placeable:getMaxNumOfAnimals()
-            h.element:setText(string.format(AutoAnimalSales.getText("aas_section_stock"), h.title, numAnimals, capacity,
-                math.floor(numAnimals * 100 / math.max(capacity, 1) + 0.5)))
+            h.element:setText(string.format(AutoAnimalSales.getText("aas_section_stock"), h.title,
+                h.placeable:getNumOfAnimals(), AutoAnimalSales.getCapacity(h.placeable)))
         end
     end
 
@@ -313,47 +346,35 @@ function AutoAnimalSalesFrame:refresh()
             if row.kind == "binary" then
                 option:setIsChecked(setting.enabled, true, false)
             elseif row.kind == "threshold" then
-                option:setState(indexOf(AutoAnimalSalesFrame.THRESHOLD_VALUES, setting.threshold), false)
+                ensureValue(row, setting.threshold)
+                option:setState(indexOf(row.values, setting.threshold), false)
             elseif row.kind == "target" then
-                option:setState(indexOf(AutoAnimalSalesFrame.TARGET_VALUES, setting.target), false)
+                ensureValue(row, setting.target)
+                option:setState(indexOf(row.values, setting.target), false)
             elseif row.kind == "mode" then
                 option:setState(setting.mode, false)
             end
             option:setDisabled(not AutoAnimalSales:canEditSettings(placeable) or (row.kind ~= "binary" and not setting.enabled))
-
-            -- absolute number of animals for the percent values
-            if row.absolute ~= nil then
-                local capacity = placeable:getMaxNumOfAnimals()
-                local text = ""
-                if row.kind == "threshold" then
-                    text = string.format(AutoAnimalSales.getText("aas_absolute"), AutoAnimalSales.getThresholdCount(capacity, setting.threshold))
-                elseif row.kind == "target" then
-                    text = string.format(AutoAnimalSales.getText("aas_absolute"), AutoAnimalSales.getTargetCount(capacity, setting.target))
-                end
-                row.absolute:setText(text)
-                row.absolute:setDisabled(not setting.enabled)
-            end
         end
     end
 end
 
 function AutoAnimalSalesFrame:onOptionChanged(state, element)
-    if element == nil or not AutoAnimalSales.isHusbandry(element.aasPlaceable) then
+    local row = element ~= nil and element.aasRow or nil
+    if row == nil or not AutoAnimalSales.isHusbandry(row.placeable) then
         return
     end
 
     local key, value
-    if element.aasKind == "binary" then
+    if row.kind == "binary" then
         key, value = "enabled", state == BinaryOptionElement.STATE_RIGHT
-    elseif element.aasKind == "threshold" then
-        key, value = "threshold", AutoAnimalSalesFrame.THRESHOLD_VALUES[state]
-    elseif element.aasKind == "target" then
-        key, value = "target", AutoAnimalSalesFrame.TARGET_VALUES[state]
+    elseif row.kind == "threshold" or row.kind == "target" then
+        key, value = row.kind, row.values[state]
     else
         key, value = "mode", state
     end
 
-    AutoAnimalSales:changeSetting(element.aasPlaceable, key, value)
+    AutoAnimalSales:changeSetting(row.placeable, key, value)
     -- target may have been corrected (must stay below threshold)
     self:refresh()
 end

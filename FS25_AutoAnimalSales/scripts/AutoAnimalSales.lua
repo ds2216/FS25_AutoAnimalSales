@@ -21,7 +21,7 @@ AutoAnimalSales.MOD_NAME = g_currentModName
 AutoAnimalSales.MOD_DIR = g_currentModDirectory
 AutoAnimalSales.SAVE_FILENAME = "autoAnimalSales.xml"
 AutoAnimalSales.XML_ROOT = "autoAnimalSales"
-AutoAnimalSales.SAVE_VERSION = 2
+AutoAnimalSales.SAVE_VERSION = 3
 AutoAnimalSales.DEBUG = true
 
 AutoAnimalSales.MODE_OLDEST = 1
@@ -30,8 +30,9 @@ AutoAnimalSales.MODE_MIXED = 3
 AutoAnimalSales.NUM_MODES = 3
 
 AutoAnimalSales.DEFAULT_ENABLED = false
-AutoAnimalSales.DEFAULT_THRESHOLD = 95
-AutoAnimalSales.DEFAULT_TARGET = 85
+-- defaults for threshold and target, derived from the capacity of the husbandry
+AutoAnimalSales.DEFAULT_THRESHOLD_PERCENT = 95
+AutoAnimalSales.DEFAULT_TARGET_PERCENT = 85
 AutoAnimalSales.DEFAULT_MODE = AutoAnimalSales.MODE_OLDEST
 
 -- how long to wait after a period change before checking, so that pending
@@ -118,33 +119,37 @@ function AutoAnimalSales.getHusbandries(farmId)
     return result
 end
 
---- Smallest number of animals at which a sale is triggered (stock >= threshold % of capacity).
-function AutoAnimalSales.getThresholdCount(capacity, threshold)
-    return math.ceil(capacity * threshold / 100)
-end
-
---- Number of animals the stock is reduced to.
-function AutoAnimalSales.getTargetCount(capacity, target)
-    return math.floor(capacity * target / 100)
+--- Capacity of a husbandry (0 if unknown).
+function AutoAnimalSales.getCapacity(placeable)
+    return placeable.getMaxNumOfAnimals ~= nil and (placeable:getMaxNumOfAnimals() or 0) or 0
 end
 
 
 ---------------------------------------------------------------------------
 -- Settings
+--   threshold  number of animals at which (or above) a sale is triggered
+--   target     number of animals the stock is reduced to
+-- Defaults are derived from the capacity (about 95 % / 85 %).
 ---------------------------------------------------------------------------
 
-function AutoAnimalSales.newDefaultSetting()
+function AutoAnimalSales.newDefaultSetting(capacity)
     return {
         enabled = AutoAnimalSales.DEFAULT_ENABLED,
-        threshold = AutoAnimalSales.DEFAULT_THRESHOLD,
-        target = AutoAnimalSales.DEFAULT_TARGET,
+        threshold = math.ceil(capacity * AutoAnimalSales.DEFAULT_THRESHOLD_PERCENT / 100),
+        target = math.floor(capacity * AutoAnimalSales.DEFAULT_TARGET_PERCENT / 100),
         mode = AutoAnimalSales.DEFAULT_MODE
     }
 end
 
-function AutoAnimalSales.sanitizeSetting(setting)
-    setting.threshold = math.max(5, math.min(100, math.floor((setting.threshold or AutoAnimalSales.DEFAULT_THRESHOLD) + 0.5)))
-    setting.target = math.max(0, math.min(setting.threshold - 5, math.floor((setting.target or AutoAnimalSales.DEFAULT_TARGET) + 0.5)))
+--- Clamps the values: 1 <= threshold <= capacity, 0 <= target < threshold.
+function AutoAnimalSales.sanitizeSetting(setting, capacity)
+    local defaults = AutoAnimalSales.newDefaultSetting(capacity)
+    local threshold = math.floor((setting.threshold or defaults.threshold) + 0.5)
+    if capacity > 0 then
+        threshold = math.min(threshold, capacity)
+    end
+    setting.threshold = math.max(1, threshold)
+    setting.target = math.max(0, math.min(setting.threshold - 1, math.floor((setting.target or defaults.target) + 0.5)))
     setting.mode = math.max(1, math.min(AutoAnimalSales.NUM_MODES, setting.mode or AutoAnimalSales.DEFAULT_MODE))
     setting.enabled = setting.enabled == true
     return setting
@@ -156,30 +161,38 @@ end
 
 function AutoAnimalSales.writeSettingToStream(streamId, setting)
     streamWriteBool(streamId, setting.enabled)
-    streamWriteUInt8(streamId, setting.threshold)
-    streamWriteUInt8(streamId, setting.target)
+    streamWriteInt32(streamId, setting.threshold)
+    streamWriteInt32(streamId, setting.target)
     streamWriteUInt8(streamId, setting.mode)
 end
 
+--- Returns the raw setting; the caller sanitizes it with the husbandry's capacity.
 function AutoAnimalSales.readSettingFromStream(streamId)
-    return AutoAnimalSales.sanitizeSetting({
+    return {
         enabled = streamReadBool(streamId),
-        threshold = streamReadUInt8(streamId),
-        target = streamReadUInt8(streamId),
+        threshold = streamReadInt32(streamId),
+        target = streamReadInt32(streamId),
         mode = streamReadUInt8(streamId)
-    })
+    }
 end
 
 --- Setting of a husbandry; created on first access (from savegame on the server, else defaults).
 function AutoAnimalSales:getSetting(placeable)
     if placeable.aasSetting == nil then
+        local capacity = AutoAnimalSales.getCapacity(placeable)
         local setting = nil
         local uniqueId = placeable.getUniqueId ~= nil and placeable:getUniqueId() or nil
         if uniqueId ~= nil and self.loadedSettings[uniqueId] ~= nil then
             setting = self.loadedSettings[uniqueId]
             self.loadedSettings[uniqueId] = nil
+            if setting.isPercent then
+                -- savegame from 0.4.x: values were percent of the capacity
+                setting.threshold = math.ceil(capacity * setting.threshold / 100)
+                setting.target = math.floor(capacity * setting.target / 100)
+                setting.isPercent = nil
+            end
         end
-        placeable.aasSetting = setting or AutoAnimalSales.newDefaultSetting()
+        placeable.aasSetting = AutoAnimalSales.sanitizeSetting(setting or AutoAnimalSales.newDefaultSetting(capacity), capacity)
     end
     return placeable.aasSetting
 end
@@ -188,7 +201,7 @@ end
 function AutoAnimalSales:changeSetting(placeable, key, value)
     local setting = AutoAnimalSales.copySetting(self:getSetting(placeable))
     setting[key] = value
-    AutoAnimalSales.sanitizeSetting(setting)
+    AutoAnimalSales.sanitizeSetting(setting, AutoAnimalSales.getCapacity(placeable))
 
     -- apply locally right away, the server confirms by broadcasting
     placeable.aasSetting = setting
@@ -205,7 +218,7 @@ function AutoAnimalSales:applySetting(placeable, setting)
     if not AutoAnimalSales.isHusbandry(placeable) then
         return
     end
-    placeable.aasSetting = AutoAnimalSales.sanitizeSetting(setting)
+    placeable.aasSetting = AutoAnimalSales.sanitizeSetting(setting, AutoAnimalSales.getCapacity(placeable))
     AutoAnimalSalesFrame.refreshInstance()
 end
 
@@ -242,28 +255,32 @@ function AutoAnimalSales:loadSettings()
         return
     end
 
+    -- version 2 stored percent values, version 3 absolute numbers of animals
+    local version = Utils.getNoNil(getXMLInt(xmlFile, AutoAnimalSales.XML_ROOT .. "#version"), 1)
+
     local count = 0
     local i = 0
-    while true do
+    while version >= 2 do
         local key = string.format("%s.husbandry(%d)", AutoAnimalSales.XML_ROOT, i)
         if not hasXMLProperty(xmlFile, key) then
             break
         end
         local uniqueId = getXMLString(xmlFile, key .. "#uniqueId")
         if uniqueId ~= nil then
-            local setting = AutoAnimalSales.newDefaultSetting()
-            setting.enabled = Utils.getNoNil(getXMLBool(xmlFile, key .. "#enabled"), setting.enabled)
-            setting.threshold = Utils.getNoNil(getXMLInt(xmlFile, key .. "#threshold"), setting.threshold)
-            setting.target = Utils.getNoNil(getXMLInt(xmlFile, key .. "#target"), setting.target)
-            setting.mode = Utils.getNoNil(getXMLInt(xmlFile, key .. "#mode"), setting.mode)
-            self.loadedSettings[uniqueId] = AutoAnimalSales.sanitizeSetting(setting)
+            self.loadedSettings[uniqueId] = {
+                enabled = Utils.getNoNil(getXMLBool(xmlFile, key .. "#enabled"), AutoAnimalSales.DEFAULT_ENABLED),
+                threshold = getXMLInt(xmlFile, key .. "#threshold"),
+                target = getXMLInt(xmlFile, key .. "#target"),
+                mode = getXMLInt(xmlFile, key .. "#mode"),
+                isPercent = version < 3
+            }
             count = count + 1
         end
         i = i + 1
     end
 
     delete(xmlFile)
-    AutoAnimalSales.debug("Loaded settings for %d husbandries", count)
+    AutoAnimalSales.debug("Loaded settings for %d husbandries (save version %d)", count, version)
 end
 
 function AutoAnimalSales:saveSettings(missionInfo)
@@ -365,7 +382,8 @@ function AutoAnimalSales.installHooks()
     local origReadStream = PlaceableHusbandryAnimals.onReadStream
     PlaceableHusbandryAnimals.onReadStream = function(placeable, streamId, connection, ...)
         origReadStream(placeable, streamId, connection, ...)
-        placeable.aasSetting = AutoAnimalSales.readSettingFromStream(streamId)
+        placeable.aasSetting = AutoAnimalSales.sanitizeSetting(AutoAnimalSales.readSettingFromStream(streamId),
+            AutoAnimalSales.getCapacity(placeable))
     end
 end
 
@@ -467,17 +485,13 @@ function AutoAnimalSales:checkAndSell(placeable, lost)
 
     -- 2) reduce stock to target
     local numToSell = 0
-    local fromPercent = 0
-    if capacity > 0 then
-        fromPercent = math.floor(numAnimals * 100 / capacity + 0.5)
-        if numAnimals >= AutoAnimalSales.getThresholdCount(capacity, setting.threshold) then
-            numToSell = math.max(numAnimals - AutoAnimalSales.getTargetCount(capacity, setting.target), 0)
-        end
+    if numAnimals >= setting.threshold then
+        numToSell = math.max(numAnimals - setting.target, 0)
     end
 
     local name = AutoAnimalSales.getHusbandryName(placeable)
-    AutoAnimalSales.debug("Check '%s': %d/%d animals (%d %%), threshold %d %%, target %d %%, sell %d, lost %d",
-        tostring(name), numAnimals, capacity, fromPercent, setting.threshold, setting.target, numToSell, numLost)
+    AutoAnimalSales.debug("Check '%s': %d/%d animals, threshold %d, target %d, sell %d, lost %d",
+        tostring(name), numAnimals, capacity, setting.threshold, setting.target, numToSell, numLost)
 
     local sellPrice = 0
     local numSold = 0
@@ -521,7 +535,6 @@ function AutoAnimalSales:checkAndSell(placeable, lost)
         clusterSystem:updateNow()
     end
 
-    local toPercent = capacity > 0 and math.floor((numAnimals - numSold) * 100 / capacity + 0.5) or 0
     local totalPrice = sellPrice + lostPrice
     local farmId = placeable:getOwnerFarmId()
 
@@ -532,18 +545,18 @@ function AutoAnimalSales:checkAndSell(placeable, lost)
     if numSold > 0 or numLost > 0 then
         AutoAnimalSales.log("'%s' (farm %d): sold %d animals for %.0f, %d lost offspring for %.0f",
             tostring(name), farmId, numSold, sellPrice, numLost, lostPrice)
-        AutoAnimalSalesNotifyEvent.sendToFarm(placeable, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
+        AutoAnimalSalesNotifyEvent.sendToFarm(placeable, numSold, numAnimals, numAnimals - numSold, sellPrice, numLost, lostPrice)
     end
 
     return numSold
 end
 
 --- Shows the notification on this machine (client side).
-function AutoAnimalSales.showNotification(placeable, numSold, fromPercent, toPercent, sellPrice, numLost, lostPrice)
+function AutoAnimalSales.showNotification(placeable, numSold, fromCount, toCount, sellPrice, numLost, lostPrice)
     local name = AutoAnimalSales.getHusbandryName(placeable)
 
     if numSold > 0 then
-        local text = string.format(AutoAnimalSales.getText("aas_notify_sold"), name, numSold, fromPercent, toPercent,
+        local text = string.format(AutoAnimalSales.getText("aas_notify_sold"), name, numSold, fromCount, toCount,
             g_i18n:formatMoney(sellPrice, 0, true, true))
         g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO, text)
     end
@@ -590,7 +603,7 @@ function AutoAnimalSales:consoleStatus()
     local lines = {}
     for _, placeable in ipairs(AutoAnimalSales.getHusbandries(g_currentMission:getFarmId())) do
         local s = self:getSetting(placeable)
-        table.insert(lines, string.format("%s [%s]: %d/%d animals | enabled=%s threshold=%d%% target=%d%% mode=%d",
+        table.insert(lines, string.format("%s [%s]: %d/%d animals | enabled=%s threshold=%d target=%d mode=%d",
             tostring(AutoAnimalSales.getHusbandryName(placeable)), tostring(placeable:getUniqueId()),
             placeable:getNumOfAnimals(), placeable:getMaxNumOfAnimals(),
             tostring(s.enabled), s.threshold, s.target, s.mode))

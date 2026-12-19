@@ -1,17 +1,17 @@
 # FS25 Auto Animal Sales
 
 Farming Simulator 25 mod: sells animals automatically after births, once the number of animals in a
-husbandry reaches a configurable share of its capacity.
+husbandry reaches a configurable number.
 
 ## Features
 
 - Trigger: births (monthly period change). No sale happens without births.
 - Settings per husbandry on an **own page in the in-game menu** (ESC, tab right after the animals page), stored per savegame:
   - on/off (default: off, also for newly bought husbandries)
-  - *sell from*: percent of the husbandry's capacity, default 95 %
-  - *reduce to*: percent of the husbandry's capacity, default 85 %
+  - *sell from*: number of animals, default about 95 % of the capacity
+  - *reduce to*: number of animals, default about 85 % of the capacity
   - which animals: oldest, youngest, or half/half
-  - each section header shows the current stock and capacity, the absolute numbers are shown next to the percent values
+  - each section header shows the current stock and capacity
 - Offspring that would be lost because the husbandry is full are sold at the newborn price.
 - Info popup for every sale.
 - Multiplayer: logic runs on the server; settings can be changed by admins and members of the owning farm.
@@ -31,7 +31,7 @@ deploy.ps1              build zip into dist/ and copy to the FS25 mods folder
 tools/make_icon.ps1     placeholder icon generator (mod icon + menu tab icon)
 ```
 
-Settings are saved in `autoAnimalSales.xml` in the savegame folder, keyed by the husbandry's `uniqueId`.
+Settings are saved in `autoAnimalSales.xml` in the savegame folder, keyed by the husbandry's `uniqueId` (save version 3: absolute numbers; version 2 percent values from 0.4.x are converted on load).
 In multiplayer the setting is synced with the husbandry's network stream on join and with
 `AutoAnimalSalesSettingsEvent` on changes.
 
