@@ -551,19 +551,26 @@ function AutoAnimalSales:checkAndSell(placeable, lost)
     return numSold
 end
 
---- Shows the notification on this machine (client side).
+--- Money in the style of the game's money change messages ("+ 207 €").
+function AutoAnimalSales.formatMoneyChange(amount)
+    local sign = amount < 0 and "- " or "+ "
+    return sign .. g_i18n:formatMoney(math.abs(amount), 0, true, false)
+end
+
+--- Shows the notification on this machine (client side), styled like the game's money changes (green).
 function AutoAnimalSales.showNotification(placeable, numSold, fromCount, toCount, sellPrice, numLost, lostPrice)
     local name = AutoAnimalSales.getHusbandryName(placeable)
+    local notificationType = FSBaseMission.INGAME_NOTIFICATION_OK or FSBaseMission.INGAME_NOTIFICATION_INFO
 
     if numSold > 0 then
-        local text = string.format(AutoAnimalSales.getText("aas_notify_sold"), name, numSold, fromCount, toCount,
-            g_i18n:formatMoney(sellPrice, 0, true, true))
-        g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO, text)
+        local text = string.format(AutoAnimalSales.getText("aas_notify_sold"), AutoAnimalSales.formatMoneyChange(sellPrice),
+            name, numSold, fromCount, toCount)
+        g_currentMission:addIngameNotification(notificationType, text)
     end
     if numLost > 0 then
-        local text = string.format(AutoAnimalSales.getText("aas_notify_lost"), name, numLost,
-            g_i18n:formatMoney(lostPrice, 0, true, true))
-        g_currentMission:addIngameNotification(FSBaseMission.INGAME_NOTIFICATION_INFO, text)
+        local text = string.format(AutoAnimalSales.getText("aas_notify_lost"), AutoAnimalSales.formatMoneyChange(lostPrice),
+            name, numLost)
+        g_currentMission:addIngameNotification(notificationType, text)
     end
 end
 

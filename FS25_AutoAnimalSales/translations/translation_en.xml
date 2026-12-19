@@ -19,8 +19,8 @@
         <text name="aas_mode_mixed"        text="Halb/halb" />
 
         <!-- Notifications -->
-        <text name="aas_notify_sold"       text="Auto-Verkauf %s: %d Tiere verkauft (%d → %d), %s" />
-        <text name="aas_notify_lost"       text="Auto-Verkauf %s: %d Jungtiere ohne Stallplatz verkauft, %s" />
+        <text name="aas_notify_sold"       text="%s (Auto-Verkauf %s: %d Tiere, %d → %d)" />
+        <text name="aas_notify_lost"       text="%s (Auto-Verkauf %s: %d Jungtiere ohne Stallplatz)" />
 
         <!-- Animal types (fallback name if a husbandry has no name) -->
         <text name="aas_type_COW"          text="Rinder" />
