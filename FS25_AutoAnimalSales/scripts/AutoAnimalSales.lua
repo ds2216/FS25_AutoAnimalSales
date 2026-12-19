@@ -33,7 +33,7 @@ AutoAnimalSales.CHECK_DELAY_MS = 1500
 
 source(AutoAnimalSales.MOD_DIR .. "scripts/AutoAnimalSalesSettingsEvent.lua")
 source(AutoAnimalSales.MOD_DIR .. "scripts/AutoAnimalSalesNotifyEvent.lua")
-source(AutoAnimalSales.MOD_DIR .. "scripts/AutoAnimalSalesGui.lua")
+source(AutoAnimalSales.MOD_DIR .. "scripts/AutoAnimalSalesFrame.lua")
 
 AutoAnimalSales.settings = {}        -- [typeName] = {enabled, threshold, target, mode}
 AutoAnimalSales.pendingChecks = {}   -- [key] = {farmId, typeIndex, lost = {[subTypeIndex] = n}}
@@ -158,7 +158,7 @@ function AutoAnimalSales:applySettings(settings)
     for typeName, setting in pairs(settings) do
         self.settings[typeName] = AutoAnimalSales.sanitizeSetting(setting)
     end
-    AutoAnimalSalesGui:refresh()
+    AutoAnimalSalesFrame.refreshInstance()
 end
 
 function AutoAnimalSales:canEditSettings()
@@ -370,6 +370,17 @@ function AutoAnimalSales.getHusbandries(farmId, typeIndex)
     return result
 end
 
+--- @return numAnimals, capacity, numHusbandries of one animal type of a farm
+function AutoAnimalSales.getStock(farmId, typeIndex)
+    local capacity, numAnimals = 0, 0
+    local husbandries = AutoAnimalSales.getHusbandries(farmId, typeIndex)
+    for _, h in ipairs(husbandries) do
+        capacity = capacity + h:getMaxNumOfAnimals()
+        numAnimals = numAnimals + h:getNumOfAnimals()
+    end
+    return numAnimals, capacity, #husbandries
+end
+
 function AutoAnimalSales.getNewbornSellPrice(subTypeIndex)
     local cluster = g_currentMission.animalSystem:createClusterFromSubTypeIndex(subTypeIndex)
     if cluster == nil then
@@ -539,8 +550,6 @@ function AutoAnimalSales:loadMap(filename)
         self:getSetting(t.name)
     end
 
-    AutoAnimalSalesGui:install()
-
     addConsoleCommand("aasStatus", "AutoAnimalSales: show stock and capacity per animal type", "consoleStatus", self)
     addConsoleCommand("aasCheck", "AutoAnimalSales: run the sell check now for all enabled animal types", "consoleCheck", self)
 end
@@ -548,7 +557,6 @@ end
 function AutoAnimalSales:deleteMap()
     removeConsoleCommand("aasStatus")
     removeConsoleCommand("aasCheck")
-    AutoAnimalSalesGui:delete()
     self.settings = {}
     self.pendingChecks = {}
     self.checkTimer = nil
@@ -568,15 +576,10 @@ function AutoAnimalSales:consoleStatus()
     local farmId = g_currentMission:getFarmId()
     local lines = {}
     for _, t in ipairs(AutoAnimalSales.getAnimalTypes()) do
-        local capacity, numAnimals = 0, 0
-        local husbandries = AutoAnimalSales.getHusbandries(farmId, t.index)
-        for _, h in ipairs(husbandries) do
-            capacity = capacity + h:getMaxNumOfAnimals()
-            numAnimals = numAnimals + h:getNumOfAnimals()
-        end
+        local numAnimals, capacity, numHusbandries = AutoAnimalSales.getStock(farmId, t.index)
         local s = self:getSetting(t.name)
         table.insert(lines, string.format("%-8s %d husbandries, %d/%d animals | enabled=%s threshold=%d%% target=%d%% mode=%d",
-            t.name, #husbandries, numAnimals, capacity, tostring(s.enabled), s.threshold, s.target, s.mode))
+            t.name, numHusbandries, numAnimals, capacity, tostring(s.enabled), s.threshold, s.target, s.mode))
     end
     return table.concat(lines, "\n")
 end
@@ -599,6 +602,10 @@ end
 ---------------------------------------------------------------------------
 
 AutoAnimalSales.installHooks()
+
+Mission00.loadMission00Finished = Utils.appendedFunction(Mission00.loadMission00Finished, function()
+    AutoAnimalSalesFrame.setup()
+end)
 
 FSCareerMissionInfo.saveToXMLFile = Utils.appendedFunction(FSCareerMissionInfo.saveToXMLFile, function(missionInfo)
     if g_currentMission ~= nil and g_currentMission:getIsServer() then

@@ -11,7 +11,7 @@
     <description>
         <en><![CDATA[Automatically sells animals after births when the total number of animals of one type exceeds a configurable share of the capacity of all your husbandries.
 
-Settings per animal type (ESC > Settings > General):
+Settings per animal type on an own page in the in-game menu (ESC), next to the animals page:
 - on/off
 - sell from (percent of total capacity), default 95 %
 - reduce to (percent of total capacity), default 85 %
@@ -20,7 +20,7 @@ Settings per animal type (ESC > Settings > General):
 Offspring that would be lost because a husbandry is full are sold as well.]]></en>
         <de><![CDATA[Verkauft nach Geburten automatisch Tiere, wenn die Anzahl einer Tierart einen einstellbaren Anteil der Kapazität aller deiner Ställe erreicht.
 
-Einstellungen je Tierart (ESC > Einstellungen > Allgemein):
+Einstellungen je Tierart auf einer eigenen Seite im Spielmenü (ESC), direkt neben der Tier-Seite:
 - an/aus
 - verkaufen ab (Prozent der Gesamtkapazität), Standard 95 %
 - reduzieren auf (Prozent der Gesamtkapazität), Standard 85 %

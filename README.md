@@ -6,11 +6,12 @@ one type reaches a configurable share of the capacity of all husbandries of that
 ## Features
 
 - Trigger: births (monthly period change). No sale happens without births.
-- Settings per animal type in **ESC > Settings > General**, stored per savegame:
+- Settings per animal type on an **own page in the in-game menu** (ESC, tab right after the animals page), stored per savegame:
   - on/off (default: off)
   - *sell from*: percent of total capacity, default 95 %
   - *reduce to*: percent of total capacity, default 85 %
   - which animals: oldest, youngest, or half/half
+  - each section header shows the current stock and total capacity
 - Offspring that would be lost because a single husbandry is full are sold at the newborn price.
 - Info popup for every sale.
 - Multiplayer: logic runs on the server, settings can only be changed by admins.
@@ -27,7 +28,7 @@ Do not combine with *FS25_ExcessAnimalsSold*: lost offspring would be paid twice
 ```
 FS25_AutoAnimalSales/   mod folder (zip contents)
 deploy.ps1              build zip into dist/ and copy to the FS25 mods folder
-tools/make_icon.ps1     placeholder icon generator
+tools/make_icon.ps1     placeholder icon generator (mod icon + menu tab icon)
 ```
 
 Texts are in `FS25_AutoAnimalSales/translations/translation_<lang>.xml`.

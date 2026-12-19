@@ -1,0 +1,287 @@
+--
+-- AutoAnimalSalesFrame
+--
+-- Own page in the in-game menu (ESC), placed directly after the animals page.
+-- Registered through the public TabbedMenu page API (registerPage/addPageTab).
+-- One section per animal type with stock info and the four sale settings.
+--
+
+AutoAnimalSalesFrame = {}
+AutoAnimalSalesFrame.PAGE_NAME = "pageAutoAnimalSales"
+AutoAnimalSalesFrame.ICON_FILENAME = "menuIcon_autoAnimalSales.dds"
+AutoAnimalSalesFrame.ICON_SIZE = 128
+
+AutoAnimalSalesFrame.THRESHOLD_VALUES = {}
+for v = 10, 100, 5 do
+    table.insert(AutoAnimalSalesFrame.THRESHOLD_VALUES, v)
+end
+AutoAnimalSalesFrame.TARGET_VALUES = {}
+for v = 0, 95, 5 do
+    table.insert(AutoAnimalSalesFrame.TARGET_VALUES, v)
+end
+
+local AutoAnimalSalesFrame_mt = Class(AutoAnimalSalesFrame, TabbedMenuFrameElement)
+
+AutoAnimalSalesFrame.instance = nil
+
+
+function AutoAnimalSalesFrame.new()
+    local self = TabbedMenuFrameElement.new(nil, AutoAnimalSalesFrame_mt)
+    self.rows = {}           -- {option, typeName, kind}
+    self.sectionHeaders = {} -- {element, typeName, typeIndex, title}
+    self.elementsCreated = false
+    return self
+end
+
+--- Loads the GUI and adds the page to the in-game menu. Called once per mission.
+function AutoAnimalSalesFrame.setup()
+    local inGameMenu = g_gui.screenControllers[InGameMenu]
+    if inGameMenu == nil then
+        AutoAnimalSales.log("Warning: InGameMenu not found, no menu page available")
+        return
+    end
+
+    local pageName = AutoAnimalSalesFrame.PAGE_NAME
+    if inGameMenu[pageName] ~= nil then
+        AutoAnimalSalesFrame.instance = inGameMenu[pageName]
+        AutoAnimalSalesFrame.instance:resetElements()
+        return
+    end
+
+    local frame = AutoAnimalSalesFrame.new()
+    g_gui:loadGui(AutoAnimalSales.MOD_DIR .. "gui/AutoAnimalSalesFrame.xml", "AutoAnimalSalesFrame", frame, true)
+
+    -- position: directly after the animals page, otherwise at the end
+    local position = #inGameMenu.pageFrames + 1
+    for i, page in ipairs(inGameMenu.pageFrames) do
+        if page == inGameMenu.pageAnimals then
+            position = i + 1
+            break
+        end
+    end
+
+    inGameMenu.controlIDs[pageName] = nil
+    inGameMenu[pageName] = frame
+    inGameMenu.pagingElement:addElement(frame)
+    inGameMenu:exposeControlsAsFields(pageName)
+
+    -- move the new paging element and page entry to the wanted position
+    local elements = inGameMenu.pagingElement.elements
+    for i = 1, #elements do
+        if elements[i] == frame then
+            table.remove(elements, i)
+            table.insert(elements, position, frame)
+            break
+        end
+    end
+    local pages = inGameMenu.pagingElement.pages
+    for i = 1, #pages do
+        if pages[i].element == frame then
+            local entry = table.remove(pages, i)
+            table.insert(pages, position, entry)
+            break
+        end
+    end
+    inGameMenu.pagingElement:updateAbsolutePosition()
+    inGameMenu.pagingElement:updatePageMapping()
+
+    inGameMenu:registerPage(frame, position, function()
+        return g_currentMission ~= nil and g_currentMission:getFarmId() ~= FarmManager.SPECTATOR_FARM_ID
+    end)
+
+    local size = AutoAnimalSalesFrame.ICON_SIZE
+    local iconFilename = Utils.getFilename(AutoAnimalSalesFrame.ICON_FILENAME, AutoAnimalSales.MOD_DIR)
+    inGameMenu:addPageTab(frame, iconFilename, GuiUtils.getUVs({0, 0, size, size}, {size, size}))
+    inGameMenu:rebuildTabList()
+
+    frame:initialize()
+    AutoAnimalSalesFrame.instance = frame
+    AutoAnimalSales.debug("Menu page added at position %d", position)
+end
+
+function AutoAnimalSalesFrame:initialize()
+    for _, prefab in ipairs({self.sectionHeaderPrefab, self.binaryPrefab, self.multiPrefab}) do
+        prefab:unlinkElement()
+        FocusManager:removeElement(prefab)
+    end
+
+    if self.headerIcon ~= nil then
+        if self.headerIcon.overlay ~= nil then
+            self.headerIcon.overlay.sliceId = nil -- profile uses a game icon slice, replace with our own file
+        end
+        self.headerIcon:setImageFilename(Utils.getFilename(AutoAnimalSalesFrame.ICON_FILENAME, AutoAnimalSales.MOD_DIR))
+        self.headerIcon:setImageUVs(nil, unpack(GuiUtils.getUVs({0, 0, AutoAnimalSalesFrame.ICON_SIZE, AutoAnimalSalesFrame.ICON_SIZE},
+            {AutoAnimalSalesFrame.ICON_SIZE, AutoAnimalSalesFrame.ICON_SIZE})))
+    end
+end
+
+function AutoAnimalSalesFrame:delete()
+    self.sectionHeaderPrefab:delete()
+    self.binaryPrefab:delete()
+    self.multiPrefab:delete()
+    AutoAnimalSalesFrame:superClass().delete(self)
+end
+
+--- Removes the generated rows (new mission may have other animal types).
+function AutoAnimalSalesFrame:resetElements()
+    for _, element in ipairs(self.settingsLayout.elements) do
+        FocusManager:removeElement(element)
+    end
+    while #self.settingsLayout.elements > 0 do
+        self.settingsLayout.elements[1]:delete()
+    end
+    self.rows = {}
+    self.sectionHeaders = {}
+    self.elementsCreated = false
+end
+
+function AutoAnimalSalesFrame:onFrameOpen()
+    AutoAnimalSalesFrame:superClass().onFrameOpen(self)
+
+    if not self.elementsCreated then
+        self:createElements()
+    end
+    self:refresh()
+
+    if self.settingsSlider ~= nil then
+        self.settingsSlider:setDataElement(self.settingsLayout)
+    end
+    FocusManager:setFocus(self.settingsLayout)
+end
+
+
+---------------------------------------------------------------------------
+-- Element creation
+---------------------------------------------------------------------------
+
+local function getRowParts(box)
+    return box:getDescendantByName("option"), box:getDescendantByName("title"), box:getDescendantByName("tooltip")
+end
+
+function AutoAnimalSalesFrame:createElements()
+    local modeTexts = {
+        AutoAnimalSales.getText("aas_mode_oldest"),
+        AutoAnimalSales.getText("aas_mode_youngest"),
+        AutoAnimalSales.getText("aas_mode_mixed")
+    }
+    local thresholdTexts, targetTexts = {}, {}
+    for _, v in ipairs(AutoAnimalSalesFrame.THRESHOLD_VALUES) do
+        table.insert(thresholdTexts, string.format("%d %%", v))
+    end
+    for _, v in ipairs(AutoAnimalSalesFrame.TARGET_VALUES) do
+        table.insert(targetTexts, string.format("%d %%", v))
+    end
+
+    for _, t in ipairs(AutoAnimalSales.getAnimalTypes()) do
+        local title = AutoAnimalSales.getAnimalTypeTitle(t.name, t.animalType)
+
+        local header = self.sectionHeaderPrefab:clone(self.settingsLayout)
+        header:setText(title)
+        table.insert(self.sectionHeaders, {element = header, typeName = t.name, typeIndex = t.index, title = title})
+
+        self:addRow(self.binaryPrefab, t.name, "binary", "aas_enabled", {g_i18n:getText("ui_off"), g_i18n:getText("ui_on")})
+        self:addRow(self.multiPrefab, t.name, "threshold", "aas_threshold", thresholdTexts)
+        self:addRow(self.multiPrefab, t.name, "target", "aas_target", targetTexts)
+        self:addRow(self.multiPrefab, t.name, "mode", "aas_mode", modeTexts)
+    end
+
+    self.settingsLayout:invalidateLayout()
+    self.elementsCreated = true
+    AutoAnimalSales.debug("Menu page: %d animal types, %d rows", #self.sectionHeaders, #self.rows)
+end
+
+function AutoAnimalSalesFrame:addRow(prefab, typeName, kind, textKey, texts)
+    local box = prefab:clone(self.settingsLayout)
+    local option, title, tooltip = getRowParts(box)
+
+    title:setText(AutoAnimalSales.getText(textKey))
+    if tooltip ~= nil then
+        tooltip:setText(AutoAnimalSales.getText(textKey .. "_tip"))
+    end
+    option:setTexts(texts)
+    option.aasTypeName = typeName
+    option.aasKind = kind
+
+    FocusManager:loadElementFromCustomValues(box)
+    table.insert(self.rows, {option = option, typeName = typeName, kind = kind})
+end
+
+
+---------------------------------------------------------------------------
+-- State
+---------------------------------------------------------------------------
+
+local function indexOf(list, value)
+    local best, bestDiff = 1, math.huge
+    for i, v in ipairs(list) do
+        local diff = math.abs(v - value)
+        if diff < bestDiff then
+            best, bestDiff = i, diff
+        end
+    end
+    return best
+end
+
+function AutoAnimalSalesFrame:refresh()
+    if not self.elementsCreated then
+        return
+    end
+
+    -- stock info in the section headers
+    local farmId = g_currentMission:getFarmId()
+    for _, h in ipairs(self.sectionHeaders) do
+        local numAnimals, capacity, numHusbandries = AutoAnimalSales.getStock(farmId, h.typeIndex)
+        local text
+        if numHusbandries == 0 then
+            text = string.format(AutoAnimalSales.getText("aas_section_none"), h.title)
+        else
+            text = string.format(AutoAnimalSales.getText("aas_section_stock"), h.title, numAnimals, capacity,
+                math.floor(numAnimals * 100 / math.max(capacity, 1) + 0.5))
+        end
+        h.element:setText(text)
+    end
+
+    local canEdit = AutoAnimalSales:canEditSettings()
+    for _, row in ipairs(self.rows) do
+        local setting = AutoAnimalSales:getSetting(row.typeName)
+        local option = row.option
+        if row.kind == "binary" then
+            option:setIsChecked(setting.enabled, true, false)
+        elseif row.kind == "threshold" then
+            option:setState(indexOf(AutoAnimalSalesFrame.THRESHOLD_VALUES, setting.threshold), false)
+        elseif row.kind == "target" then
+            option:setState(indexOf(AutoAnimalSalesFrame.TARGET_VALUES, setting.target), false)
+        elseif row.kind == "mode" then
+            option:setState(setting.mode, false)
+        end
+        option:setDisabled(not canEdit or (row.kind ~= "binary" and not setting.enabled))
+    end
+end
+
+function AutoAnimalSalesFrame:onOptionChanged(state, element)
+    if element == nil or element.aasTypeName == nil then
+        return
+    end
+
+    local key, value
+    if element.aasKind == "binary" then
+        key, value = "enabled", state == BinaryOptionElement.STATE_RIGHT
+    elseif element.aasKind == "threshold" then
+        key, value = "threshold", AutoAnimalSalesFrame.THRESHOLD_VALUES[state]
+    elseif element.aasKind == "target" then
+        key, value = "target", AutoAnimalSalesFrame.TARGET_VALUES[state]
+    else
+        key, value = "mode", state
+    end
+
+    AutoAnimalSales:changeSetting(element.aasTypeName, key, value)
+    -- target may have been corrected (must stay below threshold)
+    self:refresh()
+end
+
+--- Called when settings arrive from the server.
+function AutoAnimalSalesFrame.refreshInstance()
+    if AutoAnimalSalesFrame.instance ~= nil then
+        AutoAnimalSalesFrame.instance:refresh()
+    end
+end

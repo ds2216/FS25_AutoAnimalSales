@@ -2,7 +2,9 @@
 <l10n>
     <texts>
         <!-- Settings menu -->
-        <text name="aas_section"           text="Automatischer Tierverkauf: %s" />
+        <text name="aas_pageTitle"         text="Automatischer Tierverkauf" />
+        <text name="aas_section_stock"     text="%s – Bestand %d / %d (%d %%)" />
+        <text name="aas_section_none"      text="%s – kein Stall" />
         <text name="aas_enabled"           text="Auto-Verkauf aktiv" />
         <text name="aas_enabled_tip"       text="Verkauft nach Geburten automatisch Tiere dieser Art, wenn die Schwelle erreicht ist." />
         <text name="aas_threshold"         text="Verkaufen ab" />
