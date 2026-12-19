@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<l10n>
+    <texts>
+        <!-- Settings menu -->
+        <text name="aas_section"           text="Automatischer Tierverkauf: %s" />
+        <text name="aas_enabled"           text="Auto-Verkauf aktiv" />
+        <text name="aas_enabled_tip"       text="Verkauft nach Geburten automatisch Tiere dieser Art, wenn die Schwelle erreicht ist." />
+        <text name="aas_threshold"         text="Verkaufen ab" />
+        <text name="aas_threshold_tip"     text="Erreicht oder überschreitet der Bestand diesen Anteil der Kapazität aller Ställe dieser Tierart, wird verkauft." />
+        <text name="aas_target"            text="Reduzieren auf" />
+        <text name="aas_target_tip"        text="Der Bestand wird durch den Verkauf auf diesen Anteil der Gesamtkapazität reduziert." />
+        <text name="aas_mode"              text="Verkaufte Tiere" />
+        <text name="aas_mode_tip"          text="Ob die ältesten, die jüngsten oder je zur Hälfte älteste und jüngste Tiere verkauft werden." />
+        <text name="aas_mode_oldest"       text="Älteste" />
+        <text name="aas_mode_youngest"     text="Jüngste" />
+        <text name="aas_mode_mixed"        text="Halb/halb" />
+
+        <!-- Notifications -->
+        <text name="aas_notify_sold"       text="Auto-Verkauf %s: %d Tiere verkauft (%d %% → %d %%), %s" />
+        <text name="aas_notify_lost"       text="Auto-Verkauf %s: %d Jungtiere ohne Stallplatz verkauft, %s" />
+
+        <!-- Animal types -->
+        <text name="aas_type_COW"          text="Rinder" />
+        <text name="aas_type_PIG"          text="Schweine" />
+        <text name="aas_type_SHEEP"        text="Schafe/Ziegen" />
+        <text name="aas_type_HORSE"        text="Pferde" />
+        <text name="aas_type_CHICKEN"      text="Hühner" />
+    </texts>
+</l10n>
