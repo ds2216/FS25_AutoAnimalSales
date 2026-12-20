@@ -38,8 +38,9 @@ outside the game. Screenshots are saved in `Documents\My Games\FarmingSimulator2
 
 ## 4. After the submission
 
-- GitHub release `v1.0.0.0` with exactly this zip and the installation guide (text below).
-- After approval: add the ModHub link to the release and the README (external sites must link back to the ModHub page).
+- [x] Submitted to the ModHub (2026-12-20).
+- [x] GitHub release [`v1.0.0.0`](https://github.com/ds2216/FS25_AutoAnimalSales/releases/tag/v1.0.0.0) with exactly this zip and the installation guide (text below).
+- [ ] After approval: add the ModHub link to the release and the README (external sites must link back to the ModHub page).
 - Updates: same filename with `_update` before the extension (`FS25_AutoAnimalSales_update.zip`),
   a changelog in the description, minor updates at the earliest 4 weeks after the last one.
 
