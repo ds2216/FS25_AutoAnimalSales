@@ -3,7 +3,8 @@
 #  - menuIcon_autoAnimalSales.dds  128x128 white glyph on transparent (in-game menu tab and page header)
 # For a ModHub release, replace them with proper icons converted by the GIANTS Texture Tool.
 param(
-    [string]$ModDir = "$PSScriptRoot\..\FS25_AutoAnimalSales"
+    [string]$ModDir = "$PSScriptRoot\..\FS25_AutoAnimalSales",
+    [string]$PreviewDir = ""   # optional: writes menuIcon_preview.png there
 )
 
 $ErrorActionPreference = 'Stop'
@@ -72,22 +73,101 @@ $g.Dispose()
 Write-Dds $bmp (Join-Path $ModDir "icon_autoAnimalSales.dds")
 $bmp.Dispose()
 
-# --- menu tab icon: white barn outline with euro sign, transparent background ---
+# --- menu tab icon: white barn with a pig and a bundle of bank notes in front, transparent background ---
+function Add-Ellipse($path, [float]$x, [float]$y, [float]$w, [float]$h) { $path.AddEllipse($x, $y, $w, $h) }
+function Add-RoundRect($path, [float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
+    $d = 2 * $r
+    $path.StartFigure()
+    $path.AddArc($x, $y, $d, $d, 180, 90)
+    $path.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+    $path.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+    $path.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+    $path.CloseFigure()
+}
+# Draws a filled white shape with a transparent gap around it, so it stands out in front of the barn lines.
+function Draw-Foreground($g, $path, [float]$gap) {
+    $clear = [System.Drawing.Color]::FromArgb(0, 0, 0, 0)
+    $g.CompositingMode = 'SourceCopy'
+    $halo = New-Object System.Drawing.Pen $clear, (2 * $gap)
+    $halo.LineJoin = 'Round'
+    $g.DrawPath($halo, $path)
+    $g.FillPath((New-Object System.Drawing.SolidBrush $clear), $path)
+    $g.CompositingMode = 'SourceOver'
+    $g.FillPath([System.Drawing.Brushes]::White, $path)
+}
+function Cut-Out($g, $path) {
+    $g.CompositingMode = 'SourceCopy'
+    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(0, 0, 0, 0))), $path)
+    $g.CompositingMode = 'SourceOver'
+}
+
 $size = 128
 $bmp, $g = New-Canvas $size
 $g.Clear([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
-$pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 9
+
+# barn: gambrel roof, walls, hayloft door
+$pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 8
 $pen.LineJoin = 'Round'
+$pen.StartCap = 'Round'; $pen.EndCap = 'Round'
 $barn = [System.Drawing.PointF[]]@(
-    (New-Object System.Drawing.PointF 16, 118),
-    (New-Object System.Drawing.PointF 16, 52),
-    (New-Object System.Drawing.PointF 64, 12),
-    (New-Object System.Drawing.PointF 112, 52),
-    (New-Object System.Drawing.PointF 112, 118)
+    (New-Object System.Drawing.PointF 14, 122),
+    (New-Object System.Drawing.PointF 14, 56),
+    (New-Object System.Drawing.PointF 26, 26),
+    (New-Object System.Drawing.PointF 64, 8),
+    (New-Object System.Drawing.PointF 102, 26),
+    (New-Object System.Drawing.PointF 114, 56),
+    (New-Object System.Drawing.PointF 114, 122)
 )
 $g.DrawLines($pen, $barn)
-$g.DrawLine($pen, 12, 118, 116, 118)
-$g.DrawString($euro, (New-Object System.Drawing.Font "Arial", 44, ([System.Drawing.FontStyle]::Bold)), [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 52, $size, 64), $fmt)
+$g.FillRectangle([System.Drawing.Brushes]::White, 55, 28, 18, 16)
+
+# pig, side view facing right
+$pig = New-Object System.Drawing.Drawing2D.GraphicsPath
+$pig.FillMode = 'Winding'
+Add-Ellipse $pig 20 70 58 38                       # body
+Add-Ellipse $pig 60 64 30 30                       # head
+Add-RoundRect $pig 84 73 12 15 4                   # snout
+$pig.AddPolygon([System.Drawing.PointF[]]@(
+    (New-Object System.Drawing.PointF 64, 70),
+    (New-Object System.Drawing.PointF 69, 54),
+    (New-Object System.Drawing.PointF 79, 67)))     # ear
+Add-RoundRect $pig 27 98 11 22 3                   # rear leg
+Add-RoundRect $pig 58 98 11 22 3                   # front leg
+Draw-Foreground $g $pig 5
+$tail = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 4
+$tail.StartCap = 'Round'; $tail.EndCap = 'Round'
+$g.DrawArc($tail, 21, 66, 10, 10, 90, 280)            # curly tail on the rump
+
+$eye = New-Object System.Drawing.Drawing2D.GraphicsPath
+Add-Ellipse $eye 74 73 6 6
+Cut-Out $g $eye
+
+# bundle of bank notes in front of the right wall: three staggered notes, the front one with a ring
+$noteW = 38; $noteH = 20
+foreach ($n in @(@(88, 89, 5), @(84, 96, 3), @(80, 103, 3))) {
+    $note = New-Object System.Drawing.Drawing2D.GraphicsPath
+    Add-RoundRect $note $n[0] $n[1] $noteW $noteH 3
+    Draw-Foreground $g $note $n[2]
+}
+$ring = New-Object System.Drawing.Drawing2D.GraphicsPath
+$ring.FillMode = 'Alternate'
+Add-Ellipse $ring 92 106 14 14
+Add-Ellipse $ring 96 110 6 6
+Cut-Out $g $ring
 $g.Dispose()
 Write-Dds $bmp (Join-Path $ModDir "menuIcon_autoAnimalSales.dds")
+
+# preview on a dark background at full and tab size
+if ($PreviewDir) {
+    $prev = New-Object System.Drawing.Bitmap 300, 150
+    $pg = [System.Drawing.Graphics]::FromImage($prev)
+    $pg.InterpolationMode = 'HighQualityBicubic'
+    $pg.Clear([System.Drawing.Color]::FromArgb(255, 40, 44, 48))
+    $pg.DrawImage($bmp, 10, 11, 128, 128)
+    $pg.DrawImage($bmp, 170, 51, 48, 48)
+    $pg.DrawImage($bmp, 240, 59, 32, 32)
+    $pg.Dispose()
+    $prev.Save((Join-Path $PreviewDir "menuIcon_preview.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $prev.Dispose()
+}
 $bmp.Dispose()
