@@ -2,31 +2,31 @@
 <l10n>
     <texts>
         <!-- Settings menu -->
-        <text name="aas_pageTitle"         text="Automatischer Tierverkauf" />
-        <text name="aas_section_stock"     text="%s – Bestand %d / %d Tiere" />
-        <text name="aas_noHusbandries"     text="Du besitzt noch keine Ställe" />
-        <text name="aas_enabled"           text="Auto-Verkauf aktiv" />
-        <text name="aas_enabled_tip"       text="Verkauft nach Geburten in diesem Stall automatisch Tiere, wenn die Schwelle erreicht ist." />
-        <text name="aas_threshold"         text="Verkaufen ab" />
-        <text name="aas_threshold_tip"     text="Erreicht oder überschreitet der Bestand dieses Stalls diese Anzahl, wird verkauft. Linke Umschalttaste gedrückt halten für Einzelschritte." />
-        <text name="aas_target"            text="Reduzieren auf" />
-        <text name="aas_target_tip"        text="Der Bestand wird durch den Verkauf auf diese Anzahl reduziert. Linke Umschalttaste gedrückt halten für Einzelschritte." />
-        <text name="aas_animals"           text="%d Tiere" />
-        <text name="aas_mode"              text="Verkaufte Tiere" />
-        <text name="aas_mode_tip"          text="Ob die ältesten, die jüngsten oder je zur Hälfte älteste und jüngste Tiere verkauft werden." />
-        <text name="aas_mode_oldest"       text="Älteste" />
-        <text name="aas_mode_youngest"     text="Jüngste" />
-        <text name="aas_mode_mixed"        text="Halb/halb" />
+        <text name="aas_pageTitle"         text="Auto Animal Sales" />
+        <text name="aas_section_stock"     text="%s – %d / %d animals" />
+        <text name="aas_noHusbandries"     text="You do not own any animal pens yet" />
+        <text name="aas_enabled"           text="Auto sale active" />
+        <text name="aas_enabled_tip"       text="Automatically sells animals of this pen after births once the threshold is reached." />
+        <text name="aas_threshold"         text="Sell from" />
+        <text name="aas_threshold_tip"     text="Animals are sold when the number of animals in this pen reaches or exceeds this value. Hold left Shift for single steps." />
+        <text name="aas_target"            text="Reduce to" />
+        <text name="aas_target_tip"        text="The sale reduces the number of animals in this pen to this value. Hold left Shift for single steps." />
+        <text name="aas_animals"           text="%d animals" />
+        <text name="aas_mode"              text="Animals to sell" />
+        <text name="aas_mode_tip"          text="Whether the oldest, the youngest, or half of each (oldest and youngest) are sold." />
+        <text name="aas_mode_oldest"       text="Oldest" />
+        <text name="aas_mode_youngest"     text="Youngest" />
+        <text name="aas_mode_mixed"        text="Half/half" />
 
         <!-- Notifications -->
-        <text name="aas_notify_sold"       text="%s (Auto-Verkauf %s: %d Tiere, %d → %d)" />
-        <text name="aas_notify_lost"       text="%s (Auto-Verkauf %s: %d Jungtiere ohne Stallplatz)" />
+        <text name="aas_notify_sold"       text="%s (Auto sale %s: %d animals, %d → %d)" />
+        <text name="aas_notify_lost"       text="%s (Auto sale %s: %d newborns without space in the pen)" />
 
         <!-- Animal types (fallback name if a husbandry has no name) -->
-        <text name="aas_type_COW"          text="Rinder" />
-        <text name="aas_type_PIG"          text="Schweine" />
-        <text name="aas_type_SHEEP"        text="Schafe/Ziegen" />
-        <text name="aas_type_HORSE"        text="Pferde" />
-        <text name="aas_type_CHICKEN"      text="Hühner" />
+        <text name="aas_type_COW"          text="Cows" />
+        <text name="aas_type_PIG"          text="Pigs" />
+        <text name="aas_type_SHEEP"        text="Sheep/Goats" />
+        <text name="aas_type_HORSE"        text="Horses" />
+        <text name="aas_type_CHICKEN"      text="Chickens" />
     </texts>
 </l10n>

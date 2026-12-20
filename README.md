@@ -37,4 +37,4 @@ In multiplayer the setting is synced with the husbandry's network stream on join
 `AutoAnimalSalesSettingsEvent` on changes.
 
 Texts are in `FS25_AutoAnimalSales/translations/translation_<lang>.xml`.
-Currently only German; `translation_en.xml` is a copy until translations are added.
+German and English. The English texts use the game's terms (animal pen, newborns).

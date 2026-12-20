@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no" ?>
 <modDesc descVersion="106">
     <author>detsc</author>
-    <version>0.5.2.0</version>
+    <version>0.6.0.0</version>
 
     <title>
         <en>Auto Animal Sales</en>
@@ -9,15 +9,15 @@
     </title>
 
     <description>
-        <en><![CDATA[Automatically sells animals after births when the number of animals in a husbandry reaches a configurable number.
+        <en><![CDATA[Automatically sells animals after births when the number of animals in a pen reaches a configurable number.
 
-Settings per husbandry on an own page in the in-game menu (ESC), next to the animals page:
+Settings per animal pen on an own page in the in-game menu (ESC), next to the animals page:
 - on/off
 - sell from (number of animals), default about 95 % of the capacity
 - reduce to (number of animals), default about 85 % of the capacity
 - which animals: oldest, youngest or half/half
 
-Offspring that would be lost because the husbandry is full are sold as well.]]></en>
+Offspring that would be lost because the pen is full are sold as well.]]></en>
         <de><![CDATA[Verkauft nach Geburten automatisch Tiere, wenn der Bestand eines Stalls eine einstellbare Anzahl erreicht.
 
 Einstellungen je Stall auf einer eigenen Seite im Spielmenü (ESC), direkt neben der Tier-Seite:
