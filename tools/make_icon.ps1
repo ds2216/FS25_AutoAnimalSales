@@ -1,14 +1,39 @@
-# Creates the icons (barn, pig, bundle of bank notes) as uncompressed 32-bit DDS files:
+# Creates the icons (barn, pig, bundle of bank notes) as DDS files:
 #  - icon_autoAnimalSales.dds      256x256 colour mod icon (mod list / ModHub)
 #  - menuIcon_autoAnimalSales.dds  128x128 white glyph on transparent (in-game menu tab and page header)
-# For a ModHub release, replace them with proper icons converted by the GIANTS Texture Tool.
+# The icons are drawn as PNG and converted by the GIANTS Texture Tool (BC7 with mipmaps).
+# Without the tool, uncompressed 32-bit DDS files are written instead.
 param(
     [string]$ModDir = "$PSScriptRoot\..\FS25_AutoAnimalSales",
-    [string]$PreviewDir = ""   # optional: writes menuIcon_preview.png there
+    [string]$PreviewDir = "",   # optional: writes menuIcon_preview.png and modIcon_preview.png there
+    [string]$TextureTool = "C:\Program Files\GIANTS Software\GIANTS_Editor_10.0.14\tools\textureTool.exe"
 )
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+
+# Converts the bitmap with the GIANTS Texture Tool, or writes it uncompressed if the tool is missing.
+function Save-Icon([System.Drawing.Bitmap]$bmp, [string]$name) {
+    $target = Join-Path (Resolve-Path -LiteralPath $ModDir).Path "$name.dds"
+    if (-not (Test-Path -LiteralPath $TextureTool)) {
+        Write-Warning "GIANTS Texture Tool not found ($TextureTool), writing uncompressed DDS."
+        Write-Dds $bmp $target
+        return
+    }
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) ("aas_icons_" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory $work | Out-Null
+    try {
+        $png = Join-Path $work "$name.png"
+        $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+        $out = & $TextureTool $png 2>&1
+        $dds = Join-Path $work "$name.dds"
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $dds)) { throw "Texture Tool failed for $name`: $out" }
+        Move-Item -LiteralPath $dds $target -Force
+        Write-Host "Icon written (Texture Tool): $target"
+    } finally {
+        Remove-Item -LiteralPath $work -Recurse -Force
+    }
+}
 
 function Write-Dds([System.Drawing.Bitmap]$bmp, [string]$path) {
     $w = $bmp.Width; $h = $bmp.Height
@@ -157,7 +182,7 @@ Cut-Out $g $eye
 foreach ($n in $notes) { Draw-Foreground $g (New-NotePath $n) $n[2] }
 Cut-Out $g (New-RingPath)
 $g.Dispose()
-Write-Dds $bmp (Join-Path $ModDir "menuIcon_autoAnimalSales.dds")
+Save-Icon $bmp "menuIcon_autoAnimalSales"
 Save-Preview $bmp @(128, 48, 32) "menuIcon_preview.png"
 $bmp.Dispose()
 
@@ -226,6 +251,6 @@ $g.FillPath((Brush $greenDark), (New-RingPath))
 $g.FillRectangle((Brush (Color 236 222 170)), 106, 103, 6, 20)   # band
 $g.DrawRectangle((Outline (Color 150 130 80) 1), 106, 103, 6, 20)
 $g.Dispose()
-Write-Dds $bmp (Join-Path $ModDir "icon_autoAnimalSales.dds")
+Save-Icon $bmp "icon_autoAnimalSales"
 Save-Preview $bmp @(256, 128, 64) "modIcon_preview.png"
 $bmp.Dispose()
