@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<l10n>
+    <texts>
+        <!-- Settings menu -->
+        <text name="aas_pageTitle"         text="Vente automatique d'animaux" />
+        <text name="aas_section_stock"     text="%s – %d / %d animaux" />
+        <text name="aas_noHusbandries"     text="Vous ne possédez pas encore d'enclos pour animaux" />
+        <text name="aas_enabled"           text="Vente automatique active" />
+        <text name="aas_enabled_tip"       text="Vend automatiquement des animaux de cet enclos après les naissances, dès que le seuil est atteint." />
+        <text name="aas_threshold"         text="Vendre à partir de" />
+        <text name="aas_threshold_tip"     text="Des animaux sont vendus lorsque le nombre d'animaux de cet enclos atteint ou dépasse cette valeur. Maintenir Maj gauche pour des pas de un." />
+        <text name="aas_target"            text="Réduire à" />
+        <text name="aas_target_tip"        text="La vente réduit le nombre d'animaux de cet enclos à cette valeur. Maintenir Maj gauche pour des pas de un." />
+        <text name="aas_animals"           text="%d animaux" />
+        <text name="aas_mode"              text="Animaux à vendre" />
+        <text name="aas_mode_tip"          text="Vendre les plus âgés, les plus jeunes ou moitié des plus âgés et moitié des plus jeunes." />
+        <text name="aas_mode_oldest"       text="Plus âgés" />
+        <text name="aas_mode_youngest"     text="Plus jeunes" />
+        <text name="aas_mode_mixed"        text="Moitié/moitié" />
+
+        <!-- Notifications -->
+        <text name="aas_notify_sold"       text="%s (Vente auto %s : %d animaux, %d → %d)" />
+        <text name="aas_notify_lost"       text="%s (Vente auto %s : %d nouveau-nés sans place dans l'enclos)" />
+
+        <!-- Animal types (fallback name if a husbandry has no name) -->
+        <text name="aas_type_COW"          text="Vaches" />
+        <text name="aas_type_PIG"          text="Porcs" />
+        <text name="aas_type_SHEEP"        text="Moutons/Chèvres" />
+        <text name="aas_type_HORSE"        text="Chevaux" />
+        <text name="aas_type_CHICKEN"      text="Poules" />
+    </texts>
+</l10n>

@@ -6,6 +6,7 @@
     <title>
         <en>Auto Animal Sales</en>
         <de>Automatischer Tierverkauf</de>
+        <fr>Vente Automatique D'Animaux</fr>
     </title>
 
     <description>
@@ -47,6 +48,25 @@ Nicht kompatibel mit Mods, die verlorene Jungtiere ebenfalls verkaufen (z. B. Ex
 
 Tastenbelegung:
 - Linke Umschalttaste + Pfeile in den Einstellungen: Anzahl Tiere in Einzelschritten ändern]]></de>
+        <fr><![CDATA[Mod pour Farming Simulator
+
+Description :
+Vend automatiquement des animaux après les naissances lorsque le nombre d'animaux d'un enclos atteint une valeur réglable.
+
+Les réglages se font par enclos sur une page dédiée du menu du jeu, juste après la page des animaux :
+- Vente automatique activée/désactivée (par défaut : désactivée)
+- Vendre à partir de : nombre d'animaux, par défaut env. 95 % de la capacité
+- Réduire à : nombre d'animaux, par défaut env. 85 % de la capacité
+- Animaux à vendre : les plus âgés, les plus jeunes ou moitié/moitié
+
+Les nouveau-nés qui seraient perdus parce que l'enclos est plein sont vendus au prix des nouveau-nés.
+Chaque vente est affichée sous forme de notification. Les réglages sont enregistrés avec la partie.
+Multijoueur : les ventes sont effectuées sur le serveur ; les administrateurs et les membres de la ferme propriétaire peuvent modifier les réglages.
+
+Incompatible avec les mods qui vendent eux aussi les nouveau-nés perdus (p. ex. Excess Animals Sold) : ils seraient payés deux fois.
+
+Raccourcis :
+- Maj gauche + flèches dans les réglages : modifier le nombre d'animaux par pas de un]]></fr>
     </description>
 
     <iconFilename>icon_autoAnimalSales.dds</iconFilename>

@@ -9,8 +9,8 @@ Checklist for submitting the mod to the GIANTS ModHub, based on the
 - [x] `dist/modhub/FS25_AutoAnimalSales.zip`, version **1.0.0.0** (first submission, so no changelog needed)
 - [x] filename starts with `FS25_`, no version number, no special characters
 - [x] `descVersion` 117 (the only value the TestRunner accepts for game version 1.26)
-- [x] description in English and German following the script mod template (Description, Hotkeys),
-      starting with "Mod for Farming Simulator"
+- [x] title and description in English, German and French (the upload form asks for French) following the script mod template (Description, Hotkeys),
+      starting with "Mod for Farming Simulator"; in-game texts in all three languages
 - [x] mod icon 512x512, BC1, no mipmaps, on the GIANTS ModHub background
 - [x] GIANTS TestRunner: **PASS** (report next to the zip in `dist/modhub/`)
 - [ ] tested in game with exactly this zip (it is also in the mods folder)
