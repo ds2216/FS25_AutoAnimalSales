@@ -19,6 +19,24 @@ animal pen reaches a configurable number.
 
 Do not combine with *FS25_ExcessAnimalsSold*: lost newborns would be paid twice.
 
+## Installation
+
+1. Download `FS25_AutoAnimalSales.zip` from the [latest release](../../releases/latest). **Do not unzip it.**
+2. Put the zip file into your mods folder: `Documents\My Games\FarmingSimulator2025\mods`
+3. Start the game and activate *Auto Animal Sales* in the mod selection when loading your savegame.
+4. In the game press ESC: the page *Auto Animal Sales* is right after the animals page. Switch on the auto sale for the animal pens you want and set the numbers.
+
+Multiplayer: the mod must be installed on the server and on every client (the game does this automatically when joining).
+
+### Installation (Deutsch)
+
+1. `FS25_AutoAnimalSales.zip` aus dem [neuesten Release](../../releases/latest) herunterladen. **Nicht entpacken.**
+2. Die Zip-Datei in den Mods-Ordner legen: `Dokumente\My Games\FarmingSimulator2025\mods`
+3. Das Spiel starten und beim Laden des Spielstands *Automatischer Tierverkauf* in der Mod-Auswahl aktivieren.
+4. Im Spiel ESC drücken: Die Seite *Automatischer Tierverkauf* liegt direkt nach der Tier-Seite. Dort den Auto-Verkauf für die gewünschten Ställe einschalten und die Werte einstellen.
+
+Mehrspieler: Die Mod muss auf dem Server und bei jedem Mitspieler installiert sein (das Spiel lädt sie beim Beitreten automatisch herunter).
+
 ## Console commands (developer console)
 
 - `aasStatus` – number of animals, capacity and settings of your farm's animal pens
