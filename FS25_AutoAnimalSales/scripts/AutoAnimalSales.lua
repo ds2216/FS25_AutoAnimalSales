@@ -341,16 +341,24 @@ function AutoAnimalSales.installHooks()
     local origOnPeriodChanged = PlaceableHusbandryAnimals.onPeriodChanged
     PlaceableHusbandryAnimals.onPeriodChanged = function(placeable, ...)
         local spec = placeable.spec_husbandryAnimals
-        if not placeable.isServer or spec == nil or spec.clusterSystem == nil or AutoAnimalSales.birthContext ~= nil then
+        if not placeable.isServer or spec == nil or spec.clusterSystem == nil then
             return origOnPeriodChanged(placeable, ...)
         end
 
+        -- A context left over here means an earlier period change raised an error (shown in the log)
+        -- before its hook was removed: undo that hook, so the error does not disable the mod for good.
+        local stale = AutoAnimalSales.birthContext
+        if stale ~= nil then
+            stale.clusterSystem.addPendingAddCluster = stale.instanceAdd
+            AutoAnimalSales.birthContext = nil
+        end
+
         local clusterSystem = spec.clusterSystem
-        local ctx = {born = {}, added = {}}
+        local ctx = {born = {}, added = {}, clusterSystem = clusterSystem,
+                     instanceAdd = rawget(clusterSystem, "addPendingAddCluster")}
         AutoAnimalSales.birthContext = ctx
 
         -- births are added through addPendingAddCluster during the period change
-        local instanceAdd = rawget(clusterSystem, "addPendingAddCluster")
         local origAdd = clusterSystem.addPendingAddCluster
         clusterSystem.addPendingAddCluster = function(cs, newCluster, ...)
             if newCluster ~= nil then
@@ -360,14 +368,10 @@ function AutoAnimalSales.installHooks()
             return origAdd(cs, newCluster, ...)
         end
 
-        local ok, err = pcall(origOnPeriodChanged, placeable, ...)
+        origOnPeriodChanged(placeable, ...)
 
-        clusterSystem.addPendingAddCluster = instanceAdd
+        clusterSystem.addPendingAddCluster = ctx.instanceAdd
         AutoAnimalSales.birthContext = nil
-
-        if not ok then
-            error(err)
-        end
 
         AutoAnimalSales:onHusbandryBirths(placeable, ctx)
     end

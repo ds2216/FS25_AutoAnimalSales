@@ -36,6 +36,8 @@ Settings are saved in `autoAnimalSales.xml` in the savegame folder, keyed by the
 In multiplayer the setting is synced with the husbandry placeable's network stream on join and with
 `AutoAnimalSalesSettingsEvent` on changes.
 
+Before a release run the GIANTS TestRunner on `dist/FS25_AutoAnimalSales.zip` (must report PASS).
+
 For detailed log output (menu page, sell checks) set `AutoAnimalSales.DEBUG = true` in `scripts/AutoAnimalSales.lua`.
 
 Texts are in `FS25_AutoAnimalSales/translations/translation_<lang>.xml`.
