@@ -25,7 +25,8 @@ function Save-Icon([System.Drawing.Bitmap]$bmp, [string]$name) {
     try {
         $png = Join-Path $work "$name.png"
         $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
-        $out = & $TextureTool $png 2>&1
+        # -inputs instead of a bare file name: the bare form (drag and drop) shows a confirmation dialog
+        $out = & $TextureTool -silent -disableCacheServer -inputs $png 2>&1
         $dds = Join-Path $work "$name.dds"
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $dds)) { throw "Texture Tool failed for $name`: $out" }
         Move-Item -LiteralPath $dds $target -Force
