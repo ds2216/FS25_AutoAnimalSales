@@ -1,5 +1,5 @@
 # Creates the icons (barn, pig, bundle of bank notes) as DDS files:
-#  - icon_autoAnimalSales.dds      512x512 colour mod icon (mod list / ModHub), BC1 without mipmaps
+#  - icon_autoAnimalSales.dds      512x512 mod icon (mod list / ModHub): GIANTS ModHub background + glyph + title, BC1 without mipmaps
 #  - menuIcon_autoAnimalSales.dds  128x128 white glyph on transparent (in-game menu tab and page header)
 # The icons are drawn as PNG and converted by the GIANTS Texture Tool (menu icon: BC7 with mipmaps).
 # Without the tool, uncompressed 32-bit DDS files are written instead.
@@ -170,94 +170,62 @@ function New-RingPath {
     return $ring
 }
 
-# --- menu tab icon: white glyph on transparent background ---
-$bmp, $g = New-Canvas 128
-$g.Clear([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
-$pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 8
-$pen.LineJoin = 'Round'
-$pen.StartCap = 'Round'; $pen.EndCap = 'Round'
-$g.DrawLines($pen, $barnPoints)
-$g.FillRectangle([System.Drawing.Brushes]::White, 55, 28, 18, 16)   # hayloft door
 
-Draw-Foreground $g (New-PigPath) 5
-$tail = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 4
-$tail.StartCap = 'Round'; $tail.EndCap = 'Round'
-$g.DrawArc($tail, $tailArc[0], $tailArc[1], $tailArc[2], $tailArc[3], $tailArc[4], $tailArc[5])
-$eye = New-Object System.Drawing.Drawing2D.GraphicsPath
-Add-Ellipse $eye $eyeRect[0] $eyeRect[1] $eyeRect[2] $eyeRect[3]
-Cut-Out $g $eye
+# --- white glyph (barn, pig, bank notes) on transparent background, drawn in 128 units and scaled to $size ---
+function New-GlyphBitmap([int]$size) {
+    $bmp, $g = New-Canvas $size
+    $g.Clear([System.Drawing.Color]::FromArgb(0, 255, 255, 255))
+    $g.ScaleTransform($size / 128, $size / 128)
+    $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 8
+    $pen.LineJoin = 'Round'
+    $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+    $g.DrawLines($pen, $barnPoints)
+    $g.FillRectangle([System.Drawing.Brushes]::White, 55, 28, 18, 16)   # hayloft door
 
-foreach ($n in $notes) { Draw-Foreground $g (New-NotePath $n) $n[2] }
-Cut-Out $g (New-RingPath)
-$g.Dispose()
+    Draw-Foreground $g (New-PigPath) 5
+    $tail = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 4
+    $tail.StartCap = 'Round'; $tail.EndCap = 'Round'
+    $g.DrawArc($tail, $tailArc[0], $tailArc[1], $tailArc[2], $tailArc[3], $tailArc[4], $tailArc[5])
+    $eye = New-Object System.Drawing.Drawing2D.GraphicsPath
+    Add-Ellipse $eye $eyeRect[0] $eyeRect[1] $eyeRect[2] $eyeRect[3]
+    Cut-Out $g $eye
+
+    foreach ($n in $notes) { Draw-Foreground $g (New-NotePath $n) $n[2] }
+    Cut-Out $g (New-RingPath)
+    $g.Dispose()
+    return $bmp
+}
+
+# --- menu tab icon: the glyph at 128x128 ---
+$bmp = New-GlyphBitmap 128
 Save-Icon $bmp "menuIcon_autoAnimalSales"
 Save-Preview $bmp @(128, 48, 32) "menuIcon_preview.png"
 $bmp.Dispose()
 
-# --- mod icon: the same scene in colour, 512x512, BC1 without mipmaps (ModHub guidelines) ---
-function Color([int]$r, [int]$gr, [int]$b) { [System.Drawing.Color]::FromArgb(255, $r, $gr, $b) }
-function Brush($c) { New-Object System.Drawing.SolidBrush $c }
-function Outline($c, [float]$w) { $p = New-Object System.Drawing.Pen $c, $w; $p.LineJoin = 'Round'; $p }
-# outline only around the outside of a (possibly overlapping) shape: thick pen first, fill on top
-function Fill-Outlined($g, $path, $fill, $line, [float]$w) {
-    $g.DrawPath((Outline $line $w), $path)
-    $g.FillPath((Brush $fill), $path)
-}
-
+# --- mod icon: GIANTS ModHub background, glyph and title, 512x512, BC1 without mipmaps (ModHub guidelines) ---
+$background = Join-Path $PSScriptRoot "FS25_ModHub_BG512.png"
 $bmp, $g = New-Canvas 512
-$g.ScaleTransform(4, 4)
+$bg = [System.Drawing.Image]::FromFile((Resolve-Path -LiteralPath $background).Path)
+$g.DrawImage($bg, 0, 0, 512, 512)
+$bg.Dispose()
 
-# sky and meadow
-$sky = New-Object System.Drawing.Drawing2D.LinearGradientBrush (New-Object System.Drawing.PointF 0, 0), (New-Object System.Drawing.PointF 0, 104), (Color 92 160 222), (Color 196 226 246)
-$g.FillRectangle($sky, 0, 0, 128, 104)
-$meadow = New-Object System.Drawing.Drawing2D.LinearGradientBrush (New-Object System.Drawing.PointF 0, 100), (New-Object System.Drawing.PointF 0, 128), (Color 110 170 70), (Color 62 120 44)
-$g.FillRectangle($meadow, 0, 100, 128, 28)
+$glyphSize = 300
+$glyph = New-GlyphBitmap $glyphSize
+$g.DrawImage($glyph, [int]((512 - $glyphSize) / 2), 48, $glyphSize, $glyphSize)
+$glyph.Dispose()
 
-# barn: red walls, dark roof, white trim, big door with cross bracing
-$dark = Color 52 40 38
-$white = Color 245 242 235
-$barnBody = New-Object System.Drawing.Drawing2D.GraphicsPath
-$barnBody.AddPolygon((New-Points @(16, 108, 16, 56, 28, 27, 64, 10, 100, 27, 112, 56, 112, 108)))
-$g.FillPath((Brush (Color 176 42 36)), $barnBody)
-$roof = Outline $dark 7
-$roof.StartCap = 'Round'; $roof.EndCap = 'Round'
-$g.DrawLines($roof, (New-Points @(11, 60, 25, 25, 64, 6, 103, 25, 117, 60)))
-$trim = Outline $white 2.5
-$g.DrawLines($trim, (New-Points @(16, 108, 16, 60)))
-$g.DrawLines($trim, (New-Points @(112, 108, 112, 60)))
-$g.FillRectangle((Brush $dark), 55, 29, 18, 15)          # hayloft door
-$g.DrawRectangle($trim, 55, 29, 18, 15)
-$g.FillRectangle((Brush (Color 130 28 24)), 44, 64, 40, 44)   # main door
-$g.DrawRectangle($trim, 44, 64, 40, 44)
-$g.DrawLine($trim, 44, 64, 84, 108); $g.DrawLine($trim, 84, 64, 44, 108)
-$g.DrawLine($trim, 64, 64, 64, 108)
-
-# shadows on the meadow
-$shadow = Brush ([System.Drawing.Color]::FromArgb(70, 20, 50, 10))
-$g.FillEllipse($shadow, 18, 114, 60, 10)
-$g.FillEllipse($shadow, 78, 116, 44, 9)
-
-# pig
-$pink = Color 244 172 178
-$pinkDark = Color 176 92 104
-Fill-Outlined $g (New-PigPath) $pink $pinkDark 3
-$tailPen = Outline $pinkDark 3
-$tailPen.StartCap = 'Round'; $tailPen.EndCap = 'Round'
-$g.DrawArc($tailPen, $tailArc[0], $tailArc[1], $tailArc[2], $tailArc[3], $tailArc[4], $tailArc[5])
-$g.FillEllipse((Brush (Color 232 150 158)), 85, 74, 10, 13)   # snout front
-$g.FillEllipse((Brush $pinkDark), 87, 77, 2.5, 3.5)            # nostrils
-$g.FillEllipse((Brush $pinkDark), 91, 77, 2.5, 3.5)
-$g.FillEllipse((Brush $dark), 74.5, 73.5, 5, 5)                 # eye
-$g.FillEllipse((Brush $white), 76.5, 74.5, 1.6, 1.6)
-$g.FillPolygon((Brush (Color 226 140 150)), (New-Points @(67, 68, 69.5, 58, 76, 66)))   # inner ear
-
-# bundle of bank notes with a paper band
-$green = Color 120 178 96
-$greenDark = Color 46 96 50
-foreach ($n in $notes) { Fill-Outlined $g (New-NotePath $n) $green $greenDark 2.5 }
-$g.FillPath((Brush $greenDark), (New-RingPath))
-$g.FillRectangle((Brush (Color 236 222 170)), 106, 103, 6, 20)   # band
-$g.DrawRectangle((Outline (Color 150 130 80) 1), 106, 103, 6, 20)
+$title = "AUTO ANIMAL SALES"
+$fmt = New-Object System.Drawing.StringFormat
+$fmt.Alignment = 'Center'
+$fmt.LineAlignment = 'Center'
+$fontSize = 64
+do {   # shrink the font until the title fits with a margin
+    $font = New-Object System.Drawing.Font "Bahnschrift SemiBold Condensed", $fontSize, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)
+    $width = $g.MeasureString($title, $font).Width
+    $fontSize -= 2
+} while ($width -gt 460)
+$g.TextRenderingHint = 'AntiAlias'
+$g.DrawString($title, $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 370, 512, 90), $fmt)
 $g.Dispose()
 Save-Icon $bmp "icon_autoAnimalSales" -ToolArgs @("-format", "bc1", "-numMipmaps", "0") -Opaque
 Save-Preview $bmp @(512, 128, 64) "modIcon_preview.png"

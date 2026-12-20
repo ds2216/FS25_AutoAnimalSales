@@ -29,7 +29,7 @@ Do not combine with *FS25_ExcessAnimalsSold*: lost newborns would be paid twice.
 ```
 FS25_AutoAnimalSales/   mod folder (zip contents)
 deploy.ps1              build zip into dist/ and copy to the FS25 mods folder
-tools/make_icon.ps1     icon generator (mod icon + menu tab icon, converted with the GIANTS Texture Tool; -PreviewDir writes PNG previews)
+tools/make_icon.ps1     icon generator (menu tab icon; mod icon on the GIANTS ModHub background tools/FS25_ModHub_BG512.png; converted with the GIANTS Texture Tool; -PreviewDir writes PNG previews)
 ```
 
 Settings are saved in `autoAnimalSales.xml` in the savegame folder, keyed by the `uniqueId` of the animal pen (husbandry placeable). Save version 3 stores absolute numbers; version 2 percent values from 0.4.x are converted on load.
