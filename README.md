@@ -42,3 +42,14 @@ For detailed log output (menu page, sell checks) set `AutoAnimalSales.DEBUG = tr
 
 Texts are in `FS25_AutoAnimalSales/translations/translation_<lang>.xml`.
 German and English. The English texts use the game's terms (animal pen, newborns).
+
+## License
+
+Copyright (c) 2026 detsc
+
+Licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0), see [LICENSE](LICENSE):
+
+- you may copy, share and modify the mod and its source code,
+- you must credit the author and link to the license,
+- you may not use it for commercial purposes (no selling, no paid downloads, no ads),
+- modified versions must be shared under the same license.
