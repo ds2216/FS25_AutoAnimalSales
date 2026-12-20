@@ -1,2 +1,5 @@
 dist/
 *.zip
+
+# GIANTS ModHub icon background (not redistributable, keep local)
+tools/FS25_ModHub_BG512.png
