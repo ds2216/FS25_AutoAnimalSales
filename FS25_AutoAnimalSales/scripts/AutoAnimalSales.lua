@@ -22,7 +22,7 @@ AutoAnimalSales.MOD_DIR = g_currentModDirectory
 AutoAnimalSales.SAVE_FILENAME = "autoAnimalSales.xml"
 AutoAnimalSales.XML_ROOT = "autoAnimalSales"
 AutoAnimalSales.SAVE_VERSION = 3
-AutoAnimalSales.DEBUG = true
+AutoAnimalSales.DEBUG = false   -- true: detailed log output (menu page, sell checks)
 
 AutoAnimalSales.MODE_OLDEST = 1
 AutoAnimalSales.MODE_YOUNGEST = 2

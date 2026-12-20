@@ -1,7 +1,7 @@
 # Creates the icons (barn, pig, bundle of bank notes) as DDS files:
-#  - icon_autoAnimalSales.dds      256x256 colour mod icon (mod list / ModHub)
+#  - icon_autoAnimalSales.dds      512x512 colour mod icon (mod list / ModHub), BC1 without mipmaps
 #  - menuIcon_autoAnimalSales.dds  128x128 white glyph on transparent (in-game menu tab and page header)
-# The icons are drawn as PNG and converted by the GIANTS Texture Tool (BC7 with mipmaps).
+# The icons are drawn as PNG and converted by the GIANTS Texture Tool (menu icon: BC7 with mipmaps).
 # Without the tool, uncompressed 32-bit DDS files are written instead.
 param(
     [string]$ModDir = "$PSScriptRoot\..\FS25_AutoAnimalSales",
@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 # Converts the bitmap with the GIANTS Texture Tool, or writes it uncompressed if the tool is missing.
-function Save-Icon([System.Drawing.Bitmap]$bmp, [string]$name) {
+function Save-Icon([System.Drawing.Bitmap]$bmp, [string]$name, [string[]]$ToolArgs = @(), [switch]$Opaque) {
     $target = Join-Path (Resolve-Path -LiteralPath $ModDir).Path "$name.dds"
     if (-not (Test-Path -LiteralPath $TextureTool)) {
         Write-Warning "GIANTS Texture Tool not found ($TextureTool), writing uncompressed DDS."
@@ -24,9 +24,16 @@ function Save-Icon([System.Drawing.Bitmap]$bmp, [string]$name) {
     New-Item -ItemType Directory $work | Out-Null
     try {
         $png = Join-Path $work "$name.png"
-        $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+        if ($Opaque) {
+            # 24-bit PNG, so the tool does not warn about a trivial alpha channel
+            $rgb = $bmp.Clone((New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height), ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb))
+            $rgb.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+            $rgb.Dispose()
+        } else {
+            $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+        }
         # -inputs instead of a bare file name: the bare form (drag and drop) shows a confirmation dialog
-        $out = & $TextureTool -silent -disableCacheServer -inputs $png 2>&1
+        $out = & $TextureTool -silent -disableCacheServer -ignoreHash @ToolArgs -inputs $png 2>&1
         $dds = Join-Path $work "$name.dds"
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $dds)) { throw "Texture Tool failed for $name`: $out" }
         Move-Item -LiteralPath $dds $target -Force
@@ -187,7 +194,7 @@ Save-Icon $bmp "menuIcon_autoAnimalSales"
 Save-Preview $bmp @(128, 48, 32) "menuIcon_preview.png"
 $bmp.Dispose()
 
-# --- mod icon: the same scene in colour, 256x256 ---
+# --- mod icon: the same scene in colour, 512x512, BC1 without mipmaps (ModHub guidelines) ---
 function Color([int]$r, [int]$gr, [int]$b) { [System.Drawing.Color]::FromArgb(255, $r, $gr, $b) }
 function Brush($c) { New-Object System.Drawing.SolidBrush $c }
 function Outline($c, [float]$w) { $p = New-Object System.Drawing.Pen $c, $w; $p.LineJoin = 'Round'; $p }
@@ -197,8 +204,8 @@ function Fill-Outlined($g, $path, $fill, $line, [float]$w) {
     $g.FillPath((Brush $fill), $path)
 }
 
-$bmp, $g = New-Canvas 256
-$g.ScaleTransform(2, 2)
+$bmp, $g = New-Canvas 512
+$g.ScaleTransform(4, 4)
 
 # sky and meadow
 $sky = New-Object System.Drawing.Drawing2D.LinearGradientBrush (New-Object System.Drawing.PointF 0, 0), (New-Object System.Drawing.PointF 0, 104), (Color 92 160 222), (Color 196 226 246)
@@ -252,6 +259,6 @@ $g.FillPath((Brush $greenDark), (New-RingPath))
 $g.FillRectangle((Brush (Color 236 222 170)), 106, 103, 6, 20)   # band
 $g.DrawRectangle((Outline (Color 150 130 80) 1), 106, 103, 6, 20)
 $g.Dispose()
-Save-Icon $bmp "icon_autoAnimalSales"
-Save-Preview $bmp @(256, 128, 64) "modIcon_preview.png"
+Save-Icon $bmp "icon_autoAnimalSales" -ToolArgs @("-format", "bc1", "-numMipmaps", "0") -Opaque
+Save-Preview $bmp @(512, 128, 64) "modIcon_preview.png"
 $bmp.Dispose()

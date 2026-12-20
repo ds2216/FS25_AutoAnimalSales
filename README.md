@@ -36,5 +36,7 @@ Settings are saved in `autoAnimalSales.xml` in the savegame folder, keyed by the
 In multiplayer the setting is synced with the husbandry placeable's network stream on join and with
 `AutoAnimalSalesSettingsEvent` on changes.
 
+For detailed log output (menu page, sell checks) set `AutoAnimalSales.DEBUG = true` in `scripts/AutoAnimalSales.lua`.
+
 Texts are in `FS25_AutoAnimalSales/translations/translation_<lang>.xml`.
 German and English. The English texts use the game's terms (animal pen, newborns).

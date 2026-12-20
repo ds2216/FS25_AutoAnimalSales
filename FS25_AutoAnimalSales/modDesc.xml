@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no" ?>
-<modDesc descVersion="106">
+<modDesc descVersion="116">
     <author>detsc</author>
-    <version>0.6.3.0</version>
+    <version>0.6.4.0</version>
 
     <title>
         <en>Auto Animal Sales</en>
@@ -9,24 +9,44 @@
     </title>
 
     <description>
-        <en><![CDATA[Automatically sells animals after births when the number of animals in a pen reaches a configurable number.
+        <en><![CDATA[Mod for Farming Simulator
 
-Settings per animal pen on an own page in the in-game menu (ESC), next to the animals page:
-- on/off
-- sell from (number of animals), default about 95 % of the capacity
-- reduce to (number of animals), default about 85 % of the capacity
-- which animals: oldest, youngest or half/half
+Description:
+Automatically sells animals after births when the number of animals in an animal pen reaches a configurable number.
 
-Offspring that would be lost because the pen is full are sold as well.]]></en>
-        <de><![CDATA[Verkauft nach Geburten automatisch Tiere, wenn der Bestand eines Stalls eine einstellbare Anzahl erreicht.
+The settings are made per animal pen on an own page in the in-game menu, right after the animals page:
+- Auto sale on/off (default: off)
+- Sell from: number of animals, default about 95 % of the capacity
+- Reduce to: number of animals, default about 85 % of the capacity
+- Animals to sell: oldest, youngest or half/half
 
-Einstellungen je Stall auf einer eigenen Seite im Spielmenü (ESC), direkt neben der Tier-Seite:
-- an/aus
-- verkaufen ab (Anzahl Tiere), Standard ca. 95 % der Kapazität
-- reduzieren auf (Anzahl Tiere), Standard ca. 85 % der Kapazität
-- welche Tiere: älteste, jüngste oder halb/halb
+Newborns that would be lost because the pen is full are sold at the newborn price.
+Every sale is shown as a notification. The settings are saved with the savegame.
+Multiplayer: the sales run on the server; admins and members of the owning farm can change the settings.
 
-Jungtiere, die wegen des vollen Stalls verfallen würden, werden ebenfalls verkauft.]]></de>
+Not compatible with mods that also sell lost newborns (e.g. Excess Animals Sold): these would be paid twice.
+
+Hotkeys:
+- Left Shift + arrows in the settings: change the number of animals in single steps]]></en>
+        <de><![CDATA[Mod für den Landwirtschafts-Simulator
+
+Beschreibung:
+Verkauft nach Geburten automatisch Tiere, wenn die Anzahl der Tiere in einem Stall eine einstellbare Zahl erreicht.
+
+Die Einstellungen werden je Stall auf einer eigenen Seite im Spielmenü vorgenommen, direkt nach der Tier-Seite:
+- Auto-Verkauf an/aus (Standard: aus)
+- Verkaufen ab: Anzahl Tiere, Standard ca. 95 % der Kapazität
+- Reduzieren auf: Anzahl Tiere, Standard ca. 85 % der Kapazität
+- Verkaufte Tiere: älteste, jüngste oder halb/halb
+
+Jungtiere, die wegen des vollen Stalls verloren gingen, werden zum Preis für Neugeborene verkauft.
+Jeder Verkauf wird als Meldung angezeigt. Die Einstellungen werden mit dem Spielstand gespeichert.
+Mehrspieler: Die Verkäufe laufen auf dem Server; Admins und Mitglieder des besitzenden Hofs können die Einstellungen ändern.
+
+Nicht kompatibel mit Mods, die verlorene Jungtiere ebenfalls verkaufen (z. B. Excess Animals Sold): Diese würden doppelt bezahlt.
+
+Tastenbelegung:
+- Linke Umschalttaste + Pfeile in den Einstellungen: Anzahl Tiere in Einzelschritten ändern]]></de>
     </description>
 
     <iconFilename>icon_autoAnimalSales.dds</iconFilename>
